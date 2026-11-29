@@ -58,7 +58,7 @@ export default function Checkout() {
     }
   });
 
-  const [customerName, setCustomerName] = useState('Walk-in Customer');
+  const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [discount, setDiscount] = useState(0);
   const [paymentMode, setPaymentMode] = useState('CASH');
@@ -428,12 +428,15 @@ export default function Checkout() {
 
           <div className="space-y-2.5">
             <div>
-              <label className="block text-[11px] font-bold text-slate-500 mb-1">
-                Customer Name
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-[11px] font-bold text-slate-500">
+                  Customer Name
+                </label>
+                <span className="text-[10px] text-slate-400 font-medium">(Optional)</span>
+              </div>
               <input
                 type="text"
-                placeholder="Walk-in Customer"
+                placeholder="Enter customer name..."
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-emerald-500 font-medium"
