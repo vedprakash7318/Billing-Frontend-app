@@ -24,12 +24,17 @@ export default function AppLayout({
   backTo,
   actionButton,
   hideBottomNav = false,
+  logo,
 }) {
   const location = useLocation();
   const navigate = useNavigate();
 
   const user = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
   const storeName = user?.tenant?.businessName || user?.name || 'My Store';
+  const displayTitle = title || storeName;
+  const storeLogo = logo || user?.tenant?.logo || null;
+  const firstLetter = displayTitle.trim().charAt(0).toUpperCase() || 'S';
+  const [logoError, setLogoError] = useState(false);
   const roleName = user?.role === 'STAFF' ? (user?.designation || 'Cashier') : 'Store Admin';
   const currentSub = user?.tenant?.currentSubscription;
   const planName = currentSub?.plan?.name || 'Active Plan';
@@ -188,19 +193,29 @@ export default function AppLayout({
             ) : (
               <Link
                 to="/"
-                className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/25 shrink-0"
+                className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/25 shrink-0 overflow-hidden font-black text-sm uppercase select-none"
               >
-                <Store className="w-5 h-5" />
+                {storeLogo && !logoError ? (
+                  <img
+                    src={storeLogo}
+                    alt={displayTitle}
+                    className="w-full h-full object-cover"
+                    onError={() => setLogoError(true)}
+                  />
+                ) : (
+                  <span>{firstLetter}</span>
+                )}
               </Link>
             )}
             <div className="min-w-0">
               <h1 className="font-extrabold text-sm text-slate-900 truncate leading-tight">
-                {title || storeName}
+                {displayTitle}
               </h1>
-              <p className="text-[11px] font-medium text-slate-500 truncate flex items-center gap-1 mt-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse inline-block" />
-                <span>{subtitle || `${planName} • ${roleName}`}</span>
-              </p>
+              {subtitle && subtitle.trim() ? (
+                <p className="text-[11px] font-medium text-slate-500 truncate mt-0.5">
+                  {subtitle.trim()}
+                </p>
+              ) : null}
             </div>
           </div>
 

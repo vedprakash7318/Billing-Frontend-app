@@ -45,6 +45,7 @@ export default function StoreProfile() {
     state: '',
     pincode: '',
     gstin: '',
+    logo: '',
     password: '',
   });
 
@@ -66,6 +67,7 @@ export default function StoreProfile() {
           state: tenant?.state || '',
           pincode: tenant?.pincode || '',
           gstin: tenant?.gstin || '',
+          logo: tenant?.logo || '',
           password: '',
         });
       }
@@ -106,6 +108,7 @@ export default function StoreProfile() {
         state: profileForm.state.trim(),
         pincode: profileForm.pincode.trim(),
         gstin: profileForm.gstin.trim(),
+        logo: profileForm.logo.trim(),
       };
 
       if (profileForm.password.trim()) {
@@ -369,6 +372,22 @@ export default function StoreProfile() {
                         placeholder="Shop No., Market, Road"
                       />
                     </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Store Logo URL (Optional)
+                      </label>
+                      <input
+                        type="url"
+                        value={profileForm.logo}
+                        onChange={(e) => setProfileForm({ ...profileForm, logo: e.target.value })}
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-medium focus:outline-none focus:border-emerald-500 focus:bg-white transition-all"
+                        placeholder="https://example.com/logo.png"
+                      />
+                      <p className="text-[10px] text-slate-400 mt-1">
+                        Leave blank to display the first letter of your store name.
+                      </p>
+                    </div>
                   </div>
                 </div>
 
@@ -426,8 +445,24 @@ export default function StoreProfile() {
                 <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm relative">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center font-black text-xl shadow-md shadow-emerald-500/25 shrink-0">
-                        {user?.name ? user.name.slice(0, 2).toUpperCase() : 'AD'}
+                      <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center font-black text-xl shadow-md shadow-emerald-500/25 shrink-0 overflow-hidden">
+                        {tenant?.logo ? (
+                          <img
+                            src={tenant.logo}
+                            alt={tenant.businessName}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              e.target.style.display = 'none';
+                            }}
+                          />
+                        ) : (
+                          <span>
+                            {(tenant?.businessName || user?.name || 'S')
+                              .trim()
+                              .charAt(0)
+                              .toUpperCase()}
+                          </span>
+                        )}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">

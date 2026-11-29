@@ -37,7 +37,12 @@ export default function Dashboard() {
     fetchStats();
   }, []);
 
-  const store = stats?.store;
+  const currentUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
+  const store = stats?.store || {
+    name: currentUser?.tenant?.businessName || 'Dashboard',
+    tagline: '',
+    logo: currentUser?.tenant?.logo || '',
+  };
   const sub = stats?.subscription;
   const periodStats = stats?.periodStats || {};
   const charts = stats?.charts || {};
@@ -76,7 +81,8 @@ export default function Dashboard() {
   return (
     <AppLayout
       title={store?.name || 'Dashboard'}
-      subtitle={store?.slug ? `@${store.slug} • Business Analytics` : 'Store Analytics'}
+      subtitle={store?.tagline || ''}
+      logo={store?.logo}
     >
       {loading ? (
         <DashboardSkeleton />
