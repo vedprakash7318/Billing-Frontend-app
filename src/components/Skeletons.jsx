@@ -96,6 +96,7 @@ export function ProductsSkeleton() {
             <div className="flex flex-col items-end gap-2 shrink-0">
               <SkeletonBox className="h-5 w-14 rounded" />
               <div className="flex items-center gap-1.5">
+                <SkeletonBox className="h-6 w-14 rounded-xl" />
                 <SkeletonBox className="w-7 h-7 rounded-lg" />
                 <SkeletonBox className="w-7 h-7 rounded-lg" />
               </div>
