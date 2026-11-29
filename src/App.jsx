@@ -17,6 +17,7 @@ import PaymentModes from './pages/PaymentModes';
 import PublicReceipt from './pages/PublicReceipt';
 import SubscriptionPlans from './pages/SubscriptionPlans';
 import HelpSupport from './pages/HelpSupport';
+import ScrollToTop from './components/ScrollToTop';
 
 function ProtectedRoute({ children }) {
   const token = localStorage.getItem('client_admin_token');
@@ -28,7 +29,9 @@ function ProtectedRoute({ children }) {
 
 export default function App() {
   return (
-    <Routes>
+    <>
+      <ScrollToTop />
+      <Routes>
       <Route path="/login" element={<AdminLogin />} />
       <Route path="/receipt/:id" element={<PublicReceipt />} />
 
@@ -181,5 +184,6 @@ export default function App() {
       {/* Fallback */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }

@@ -40,6 +40,7 @@ export default function AppLayout({
   });
 
   useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     api
       .get('/admin/subscription')
       .then((res) => {
