@@ -43,20 +43,45 @@ const ALL_SUGGESTIONS = [
 export default function PaymentModes() {
   const [loading, setLoading] = useState(true);
   const [paymentModes, setPaymentModes] = useState([]);
+  const [upiId, setUpiId] = useState('');
+  const [savingUpi, setSavingUpi] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   const loadPaymentData = async () => {
     setLoading(true);
     try {
-      const res = await api.get('/admin/payment-modes');
-      if (res.data?.success) {
-        setPaymentModes(res.data.data || []);
+      const [modesRes, billRes] = await Promise.all([
+        api.get('/admin/payment-modes'),
+        api.get('/admin/bill-settings'),
+      ]);
+      if (modesRes.data?.success) {
+        setPaymentModes(modesRes.data.data || []);
+      }
+      if (billRes.data?.data?.upiId) {
+        setUpiId(billRes.data.data.upiId);
       }
     } catch (err) {
       console.error('Failed to load payment modes:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSaveUpi = async (e) => {
+    if (e) e.preventDefault();
+    setSavingUpi(true);
+    try {
+      const res = await api.put('/admin/bill-settings', {
+        upiId: upiId.toLowerCase().trim(),
+      });
+      if (res.data?.success) {
+        showSuccess('Store UPI ID updated successfully for receipts & QR!');
+      }
+    } catch (err) {
+      showError(err.response?.data?.error || 'Failed to update UPI ID');
+    } finally {
+      setSavingUpi(false);
     }
   };
 
@@ -164,7 +189,41 @@ export default function PaymentModes() {
           <PaymentModesSkeleton />
         ) : (
           <>
-            {/* 1. Quick Add Suggestions (1-Click) */}
+            {/* 1. STORE UPI ID FOR DYNAMIC QR */}
+            <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm space-y-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center shrink-0">
+                  <QrCode className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                    Store UPI ID for Dynamic QR
+                  </h4>
+                  <p className="text-[10px] text-slate-400">
+                    Printed on thermal receipt so customers can scan with GPay / PhonePe / Paytm
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={handleSaveUpi} className="flex items-center gap-2 pt-1">
+                <input
+                  type="text"
+                  value={upiId}
+                  onChange={(e) => setUpiId(e.target.value.toLowerCase().trim())}
+                  placeholder="e.g. apexmart@upi / 9876543210@paytm"
+                  className="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-purple-500 focus:bg-white transition-all"
+                />
+                <button
+                  type="submit"
+                  disabled={savingUpi}
+                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl text-xs font-bold shadow-xs disabled:opacity-50 transition-all shrink-0"
+                >
+                  {savingUpi ? 'Saving...' : 'Save UPI'}
+                </button>
+              </form>
+            </div>
+
+            {/* 2. Quick Add Suggestions (1-Click) */}
             {availableSuggestions.length > 0 && (
           <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm space-y-3">
             <div>

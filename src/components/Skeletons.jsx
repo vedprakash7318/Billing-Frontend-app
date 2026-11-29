@@ -245,6 +245,15 @@ export function EmployeesSkeleton() {
 export function PaymentModesSkeleton() {
   return (
     <div className="space-y-4 animate-in fade-in duration-200">
+      {/* UPI QR box skeleton */}
+      <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-2xs space-y-3">
+        <SkeletonBox className="h-4 w-52" />
+        <div className="flex gap-2">
+          <SkeletonBox className="h-10 flex-1 rounded-xl" />
+          <SkeletonBox className="h-10 w-24 rounded-xl" />
+        </div>
+      </div>
+
       {/* Suggestions box skeleton */}
       <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-2xs space-y-3">
         <SkeletonBox className="h-4 w-48" />

@@ -7,40 +7,14 @@ import {
   Sparkles,
   Store,
   FileText,
-  CreditCard,
-  Banknote,
-  QrCode,
-  BookOpen,
-  Smartphone,
-  Landmark,
-  Tag,
-  Plus,
-  Trash2,
-  Wallet,
 } from 'lucide-react';
 import api from '../services/api';
-import { toastSuccess, toastError, confirmDialog } from '../utils/alerts';
-
-const ICON_MAP = {
-  Banknote,
-  QrCode,
-  CreditCard,
-  BookOpen,
-  Smartphone,
-  Landmark,
-  FileText,
-  Tag,
-  Wallet,
-};
-
-function getModeIcon(iconName) {
-  return ICON_MAP[iconName] || CreditCard;
-}
+import { toastSuccess, toastError } from '../utils/alerts';
 
 export default function BillSettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState('HEADER'); // 'HEADER' | 'FOOTER' | 'PAYMENT_MODES' | 'PREVIEW'
+  const [activeTab, setActiveTab] = useState('HEADER'); // 'HEADER' | 'FOOTER' | 'PREVIEW'
 
   const [settings, setSettings] = useState({
     headerTitle: 'TAX INVOICE',
@@ -61,18 +35,9 @@ export default function BillSettings() {
     paperSize: 'THERMAL_80MM',
   });
 
-  // Payment Modes State
-  const [paymentModes, setPaymentModes] = useState([]);
-  const [suggestions, setSuggestions] = useState([]);
-  const [newModeName, setNewModeName] = useState('');
-  const [addingMode, setAddingMode] = useState(false);
-
-  const fetchSettingsAndModes = async () => {
+  const fetchSettings = async () => {
     try {
-      const [setRes, modeRes] = await Promise.all([
-        api.get('/admin/bill-settings'),
-        api.get('/admin/payment-modes'),
-      ]);
+      const setRes = await api.get('/admin/bill-settings');
       if (setRes.data?.data) {
         const loaded = setRes.data.data;
         if (loaded.tagline && loaded.tagline.toLowerCase().includes('retail billing')) {
@@ -80,19 +45,15 @@ export default function BillSettings() {
         }
         setSettings((prev) => ({ ...prev, ...loaded }));
       }
-      if (modeRes.data?.data) {
-        setPaymentModes(modeRes.data.data);
-        setSuggestions(modeRes.data.suggestions || []);
-      }
     } catch (err) {
-      console.error('Error fetching settings/modes:', err);
+      console.error('Error fetching settings:', err);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchSettingsAndModes();
+    fetchSettings();
   }, []);
 
   const handleSave = async (e) => {
@@ -110,115 +71,25 @@ export default function BillSettings() {
     }
   };
 
-  // 1-Click Add from Suggestion
-  const handleAddSuggestion = async (sugg) => {
-    try {
-      const res = await api.post('/admin/payment-modes', {
-        name: sugg.name,
-        code: sugg.code,
-        icon: sugg.icon,
-        color: sugg.color,
-        description: sugg.description,
-      });
-      if (res.data?.success) {
-        toastSuccess(`Payment mode "${sugg.name}" added to your store!`);
-        // Refresh modes & suggestions
-        const refresh = await api.get('/admin/payment-modes');
-        if (refresh.data?.data) {
-          setPaymentModes(refresh.data.data);
-          setSuggestions(refresh.data.suggestions || []);
-        }
-      }
-    } catch (err) {
-      toastError(err.response?.data?.error || 'Failed to add payment mode');
-    }
-  };
-
-  // Create Custom Mode
-  const handleCreateCustom = async (e) => {
-    e.preventDefault();
-    if (!newModeName.trim()) return;
-    setAddingMode(true);
-    try {
-      const res = await api.post('/admin/payment-modes', {
-        name: newModeName.trim(),
-      });
-      if (res.data?.success) {
-        toastSuccess(`Payment mode "${newModeName.trim()}" created!`);
-        setNewModeName('');
-        const refresh = await api.get('/admin/payment-modes');
-        if (refresh.data?.data) {
-          setPaymentModes(refresh.data.data);
-          setSuggestions(refresh.data.suggestions || []);
-        }
-      }
-    } catch (err) {
-      toastError(err.response?.data?.error || 'Failed to create payment mode');
-    } finally {
-      setAddingMode(false);
-    }
-  };
-
-  // Toggle Mode Active/Inactive
-  const handleToggleMode = async (id) => {
-    try {
-      const res = await api.put(`/admin/payment-modes/${id}/toggle`);
-      if (res.data?.success) {
-        setPaymentModes((prev) =>
-          prev.map((m) => (m.id === id ? { ...m, isActive: res.data.data.isActive } : m))
-        );
-        toastSuccess(res.data.message);
-      }
-    } catch (err) {
-      toastError(err.response?.data?.error || 'Failed to toggle mode');
-    }
-  };
-
-  // Delete Payment Mode
-  const handleDeleteMode = async (id, name) => {
-    const confirmed = await confirmDialog({
-      title: `Delete "${name}"?`,
-      text: 'Are you sure you want to remove this payment mode from your store checkout?',
-      confirmText: 'Yes, Delete',
-    });
-    if (!confirmed) return;
-
-    try {
-      const res = await api.delete(`/admin/payment-modes/${id}`);
-      if (res.data?.success) {
-        toastSuccess(res.data.message);
-        const refresh = await api.get('/admin/payment-modes');
-        if (refresh.data?.data) {
-          setPaymentModes(refresh.data.data);
-          setSuggestions(refresh.data.suggestions || []);
-        }
-      }
-    } catch (err) {
-      toastError(err.response?.data?.error || 'Failed to delete payment mode');
-    }
-  };
-
   return (
     <AppLayout
-      title="Store Bill & Payment Settings"
-      subtitle="Header, Footer, Paper Size & Payment Modes"
-      backTo="/store"
+      title="Receipt Header & Footer"
+      subtitle="Customize Thermal Invoice Branding & Terms"
+      backTo="/profile"
       actionButton={
-        activeTab !== 'PAYMENT_MODES' && (
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm disabled:opacity-50"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>{saving ? 'Saving...' : 'Save'}</span>
-          </button>
-        )
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm disabled:opacity-50"
+        >
+          <Save className="w-3.5 h-3.5" />
+          <span>{saving ? 'Saving...' : 'Save'}</span>
+        </button>
       }
     >
       <div className="max-w-3xl mx-auto space-y-4">
-        {/* Navigation Tabs (Header | Footer | Payment Modes | Preview) */}
-        <div className="grid grid-cols-4 gap-1 bg-slate-200/70 p-1 rounded-2xl text-xs font-bold">
+        {/* Navigation Tabs (Header | Footer | Preview) */}
+        <div className="grid grid-cols-3 gap-1 bg-slate-200/70 p-1 rounded-2xl text-xs font-bold">
           <button
             type="button"
             onClick={() => setActiveTab('HEADER')}
@@ -238,19 +109,6 @@ export default function BillSettings() {
               }`}
           >
             Footer
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('PAYMENT_MODES')}
-            className={`py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${activeTab === 'PAYMENT_MODES'
-              ? 'bg-white text-slate-900 shadow-sm font-black'
-              : 'text-slate-600 hover:text-slate-900'
-              }`}
-          >
-            <span>Payment Modes</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800">
-              {paymentModes.filter((m) => m.isActive).length}
-            </span>
           </button>
           <button
             type="button"
@@ -400,20 +258,8 @@ export default function BillSettings() {
                   <div className="pb-3 border-b border-slate-100 flex items-center gap-2">
                     <FileText className="w-4 h-4 text-emerald-600" />
                     <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
-                      Receipt Footer & UPI QR Configuration
+                      Receipt Footer Configuration
                     </h3>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">UPI ID for Dynamic Payment QR</label>
-                    <input
-                      type="text"
-                      value={settings.upiId}
-                      onChange={(e) => setSettings({ ...settings, upiId: e.target.value.toLowerCase().trim() })}
-                      placeholder="merchantname@okaxis"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-medium text-slate-900 focus:outline-none focus:border-emerald-500"
-                    />
-                    <p className="text-[10px] text-slate-400 mt-1">Printed on thermal receipts so customers can scan & pay</p>
                   </div>
 
                   <div>
@@ -461,154 +307,7 @@ export default function BillSettings() {
               </form>
             )}
 
-            {/* TAB 3: PAYMENT MODES (ADMIN CUSTOM & 1-CLICK SUGGESTIONS) */}
-            {activeTab === 'PAYMENT_MODES' && (
-              <div className="space-y-4">
-                {/* 1-Click Suggestions Section */}
-                {suggestions.length > 0 && (
-                  <div className="bg-gradient-to-br from-emerald-50/60 via-teal-50/30 to-white rounded-3xl p-4 sm:p-5 border border-emerald-200/80 shadow-xs space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-emerald-600" />
-                        <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
-                          Suggested Payment Modes (1-Click Add)
-                        </h3>
-                      </div>
-                      <span className="text-[10px] text-emerald-700 font-bold bg-emerald-100/80 px-2 py-0.5 rounded-full">
-                        Tap to create instantly
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 font-medium">
-                      Admin apne counter ke liye niche diye gaye kisi bhi payment mode par click karke instant create kar sakta hai:
-                    </p>
-
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {suggestions.map((s) => {
-                        const Icon = getModeIcon(s.icon);
-                        return (
-                          <button
-                            key={s.code}
-                            type="button"
-                            onClick={() => handleAddSuggestion(s)}
-                            className="inline-flex items-center gap-2 px-3 py-2 bg-white hover:bg-emerald-600 hover:text-white border border-slate-200 hover:border-emerald-600 rounded-2xl text-xs font-bold text-slate-800 shadow-2xs transition-all active:scale-95 group"
-                          >
-                            <Icon className="w-3.5 h-3.5 text-emerald-600 group-hover:text-white transition-colors" />
-                            <span>+ {s.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Create Custom Payment Mode Form */}
-                <form
-                  onSubmit={handleCreateCustom}
-                  className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-3"
-                >
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                      <Plus className="w-4 h-4 text-emerald-600" />
-                      <span>Create Custom Payment Mode</span>
-                    </h3>
-                    <span className="text-[10px] text-slate-400">Store-Specific / Multi-Tenant Safe</span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={newModeName}
-                      onChange={(e) => setNewModeName(e.target.value)}
-                      placeholder="e.g. Sodexo Meal Card, Bajaj Finserv, GPay Soundbox..."
-                      className="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:border-emerald-500"
-                    />
-                    <button
-                      type="submit"
-                      disabled={addingMode || !newModeName.trim()}
-                      className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold disabled:opacity-50 transition-all shrink-0"
-                    >
-                      {addingMode ? 'Adding...' : '+ Add Mode'}
-                    </button>
-                  </div>
-                </form>
-
-                {/* Current Active & Inactive Payment Modes */}
-                <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-3">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                      <CreditCard className="w-4 h-4 text-emerald-600" />
-                      <span>Configured Store Payment Modes ({paymentModes.length})</span>
-                    </h3>
-                    <span className="text-[10px] text-slate-400">Controls modes shown in Checkout</span>
-                  </div>
-
-                  {paymentModes.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-slate-400">No payment modes added yet.</div>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {paymentModes.map((mode) => {
-                        const Icon = getModeIcon(mode.icon);
-                        return (
-                          <div
-                            key={mode.id}
-                            className={`p-3 rounded-2xl border flex items-center justify-between gap-3 transition-all ${mode.isActive
-                              ? 'bg-white border-slate-200/80 shadow-xs'
-                              : 'bg-slate-50/70 border-slate-200/40 opacity-60'
-                              }`}
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div
-                                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${mode.isActive ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-200 text-slate-500'
-                                  }`}
-                              >
-                                <Icon className="w-4 h-4" />
-                              </div>
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-extrabold text-xs text-slate-900 truncate">
-                                    {mode.name}
-                                  </span>
-                                  <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-bold">
-                                    {mode.code}
-                                  </span>
-                                </div>
-                                <p className="text-[10px] text-slate-500 truncate mt-0.5">
-                                  {mode.description || 'Custom store payment option'}
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => handleToggleMode(mode.id)}
-                                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${mode.isActive
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                  : 'bg-slate-200 text-slate-600'
-                                  }`}
-                              >
-                                {mode.isActive ? 'Active' : 'Disabled'}
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteMode(mode.id, mode.name)}
-                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                                title="Delete payment mode"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* TAB 4: LIVE PREVIEW */}
+            {/* TAB 3: LIVE PREVIEW */}
             {activeTab === 'PREVIEW' && (
               <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-3">
                 <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
