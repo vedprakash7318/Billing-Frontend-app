@@ -1,190 +1,250 @@
 import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas';
 
 /**
- * Generates and downloads a clean, professional PDF invoice
- * @param {Object} invoice - Invoice object containing invoiceNumber, customer, items, grandTotal, billedBy, etc.
+ * Generates and downloads a thermal-style receipt PDF matching the on-screen design
+ * @param {Object} invoice - Invoice data object
+ * @param {string} [elementIdOrClass] - Optional DOM ID or class of receipt element
  */
-export function downloadInvoicePdf(invoice) {
+export async function downloadInvoicePdf(invoice, elementIdOrClass) {
   if (!invoice) return;
+
+  // 1. Try to find the exact DOM receipt shown on screen for pixel-perfect match
+  let element = null;
+  if (elementIdOrClass) {
+    element = document.getElementById(elementIdOrClass) || document.querySelector(`.${elementIdOrClass}`);
+  }
+  if (!element) {
+    element = document.querySelector('.print-receipt-area');
+  }
+
+  if (element) {
+    try {
+      const canvas = await html2canvas(element, {
+        scale: 3, // Ultra-sharp high-DPI rendering
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+      });
+
+      const imgData = canvas.toDataURL('image/png');
+      const imgWidth = 80; // 80mm thermal receipt roll width
+      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+      const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: [imgWidth, imgHeight],
+      });
+
+      doc.addImage(imgData, 'PNG', 0, 0, imgWidth, imgHeight);
+      doc.save(`Bill_${invoice.invoiceNumber || 'receipt'}.pdf`);
+      return;
+    } catch (err) {
+      console.warn('html2canvas capture failed, using vector thermal fallback:', err);
+    }
+  }
+
+  // 2. Fallback: Pure thermal-style 80mm receipt generator
+  generateThermalSlipPdf(invoice);
+}
+
+function generateThermalSlipPdf(invoice) {
+  const snapshot = invoice.billSnapshot || {};
+  const storeName = snapshot.businessName || 'BILLING STORE';
+  let tagline = snapshot.tagline || '';
+  if (tagline.toLowerCase().includes('retail billing')) {
+    tagline = '';
+  }
+  const address = snapshot.address || '';
+  const phone = snapshot.phone || '';
+  const gstin = snapshot.gstin || '';
+
+  const items = invoice.items || [];
+  // Calculate dynamic receipt height based on items and content
+  const estimatedHeight = Math.max(140, 95 + items.length * 7 + (address ? 10 : 0) + (snapshot.termsAndConditions ? 18 : 0));
 
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
-    format: 'a4',
+    format: [80, estimatedHeight],
   });
 
-  const snapshot = invoice.billSnapshot || {};
-  const storeName = snapshot.businessName || 'BILLING STORE';
-  const tagline = snapshot.tagline || '';
-  const address = snapshot.address || '';
-  const phone = snapshot.phone || '';
-  const gstin = snapshot.gstin || '';
-  const billedBy = invoice.billedBy?.name || 'Store Admin';
-  const designation = invoice.billedBy?.designation || invoice.billedBy?.role || 'Cashier';
-
-  // Margins & positioning
-  let y = 18;
-  const pageWidth = 210;
-  const margin = 16;
+  const pageWidth = 80;
+  const margin = 5;
   const contentWidth = pageWidth - margin * 2;
+  let y = 8;
 
-  // Header Background Accent
-  doc.setFillColor(248, 250, 252);
-  doc.rect(margin, y - 6, contentWidth, 34, 'F');
-
-  // Title / Header
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
-  doc.setTextColor(15, 23, 42); // slate-900
-  doc.text(storeName.toUpperCase(), margin + 4, y);
-
+  // Store Header
+  doc.setFont('courier', 'bold');
   doc.setFontSize(9);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(100, 116, 139); // slate-500
-  if (tagline) {
-    y += 5;
-    doc.text(tagline, margin + 4, y);
-  }
-  if (address) {
-    y += 4.5;
-    doc.text(address, margin + 4, y);
-  }
-  if (phone || gstin) {
-    y += 4.5;
-    const contactStr = [phone ? `Phone: ${phone}` : '', gstin ? `GSTIN: ${gstin}` : ''].filter(Boolean).join('  |  ');
-    doc.text(contactStr, margin + 4, y);
-  }
+  doc.setTextColor(30, 41, 59);
+  doc.text(snapshot.headerTitle || 'TAX INVOICE', pageWidth / 2, y, { align: 'center' });
 
-  // Invoice Meta Box (Right Side)
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(5, 150, 105); // emerald-600
-  doc.text('TAX INVOICE', pageWidth - margin - 4, 20, { align: 'right' });
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(71, 85, 105);
-  doc.text(`Invoice #: ${invoice.invoiceNumber}`, pageWidth - margin - 4, 26, { align: 'right' });
-  doc.text(`Date: ${new Date(invoice.createdAt || Date.now()).toLocaleDateString('en-IN')}`, pageWidth - margin - 4, 31, { align: 'right' });
-  doc.text(`Mode: ${invoice.paymentMode || 'CASH'} (PAID)`, pageWidth - margin - 4, 36, { align: 'right' });
-
-  y = 52;
-
-  // Bill To & Cashier / Employee Info Bar
-  doc.setFillColor(241, 245, 249);
-  doc.rect(margin, y, contentWidth, 18, 'F');
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
+  y += 5;
+  doc.setFontSize(13);
   doc.setTextColor(15, 23, 42);
-  doc.text('CUSTOMER DETAILS:', margin + 4, y + 6);
-  doc.text('BILLED BY (EMPLOYEE):', margin + 100, y + 6);
+  doc.text(storeName.toUpperCase(), pageWidth / 2, y, { align: 'center' });
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(51, 65, 85);
-  const custName = invoice.customerName || 'Walk-in Customer';
-  const custPhone = invoice.customerPhone ? `(${invoice.customerPhone})` : '';
-  doc.text(`${custName} ${custPhone}`, margin + 4, y + 12);
+  if (tagline) {
+    y += 4;
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(tagline, pageWidth / 2, y, { align: 'center' });
+  }
 
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(16, 185, 129); // emerald-600
-  doc.text(`${billedBy}`, margin + 100, y + 12);
-  doc.setFont('helvetica', 'normal');
+  if (snapshot.showAddress && address) {
+    y += 4;
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(71, 85, 105);
+    const splitAddr = doc.splitTextToSize(address, contentWidth);
+    doc.text(splitAddr, pageWidth / 2, y, { align: 'center' });
+    y += (splitAddr.length - 1) * 3.5;
+  }
+
+  if (snapshot.showPhone && phone) {
+    y += 4;
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(8);
+    doc.text(`Ph: ${phone}`, pageWidth / 2, y, { align: 'center' });
+  }
+
+  if (snapshot.showGstin && gstin) {
+    y += 3.5;
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(8);
+    doc.text(`GSTIN: ${gstin}`, pageWidth / 2, y, { align: 'center' });
+  }
+
+  // Dashed divider
+  y += 4;
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
-  doc.text(`• ${designation}`, margin + 100 + doc.getTextWidth(billedBy) + 2, y + 12);
+  doc.text('------------------------------------------', pageWidth / 2, y, { align: 'center' });
 
-  y += 26;
+  // Bill Meta
+  y += 4;
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`Bill: #${invoice.invoiceNumber}`, margin, y);
+  doc.text(`Date: ${new Date(invoice.createdAt || Date.now()).toLocaleDateString('en-IN')}`, pageWidth - margin, y, { align: 'right' });
 
-  // Table Header
-  doc.setFillColor(15, 23, 42); // slate-900
-  doc.rect(margin, y, contentWidth, 8, 'F');
+  y += 3.5;
+  doc.setFont('courier', 'normal');
+  const custName = invoice.customerName || 'Walk-in Customer';
+  doc.text(`Cust: ${custName.slice(0, 20)}`, margin, y);
+  const timeStr = new Date(invoice.createdAt || Date.now()).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  doc.text(`Time: ${timeStr}`, pageWidth - margin, y, { align: 'right' });
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(255, 255, 255);
-  doc.text('#', margin + 4, y + 5.5);
-  doc.text('Item Description', margin + 14, y + 5.5);
-  doc.text('Qty', margin + 110, y + 5.5, { align: 'center' });
-  doc.text('Rate (Rs)', margin + 145, y + 5.5, { align: 'right' });
-  doc.text('Total (Rs)', pageWidth - margin - 4, y + 5.5, { align: 'right' });
+  if (invoice.customerPhone) {
+    y += 3.5;
+    doc.text(`Ph: ${invoice.customerPhone}`, margin, y);
+    doc.setFont('courier', 'bold');
+    doc.text(`${invoice.paymentMode || 'CASH'} (PAID)`, pageWidth - margin, y, { align: 'right' });
+    doc.setFont('courier', 'normal');
+  } else {
+    y += 3.5;
+    doc.setFont('courier', 'bold');
+    doc.text(`Mode: ${invoice.paymentMode || 'CASH'} (PAID)`, pageWidth - margin, y, { align: 'right' });
+    doc.setFont('courier', 'normal');
+  }
 
-  y += 8;
+  // Dashed divider
+  y += 3.5;
+  doc.text('------------------------------------------', pageWidth / 2, y, { align: 'center' });
+
+  // Items Header
+  y += 4;
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Item', margin, y);
+  doc.text('Qty x Rate', margin + 35, y);
+  doc.text('Amount', pageWidth - margin, y, { align: 'right' });
+
+  y += 3;
+  doc.setFont('courier', 'normal');
+  doc.text('------------------------------------------', pageWidth / 2, y, { align: 'center' });
 
   // Items List
-  const items = invoice.items || [];
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-
-  items.forEach((item, index) => {
-    // Alternating row background
-    if (index % 2 === 1) {
-      doc.setFillColor(248, 250, 252);
-      doc.rect(margin, y, contentWidth, 7.5, 'F');
-    }
-
-    doc.setTextColor(30, 41, 59);
-    doc.text(String(index + 1), margin + 4, y + 5.2);
-    doc.text(String(item.title || 'Item').slice(0, 45), margin + 14, y + 5.2);
-    doc.text(String(item.quantity || 1), margin + 110, y + 5.2, { align: 'center' });
-    doc.text(Number(item.price || 0).toFixed(2), margin + 145, y + 5.2, { align: 'right' });
-    doc.text(Number(item.total || 0).toFixed(2), pageWidth - margin - 4, y + 5.2, { align: 'right' });
-
-    y += 7.5;
+  y += 4;
+  items.forEach((item) => {
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(15, 23, 42);
+    const itemTitle = String(item.title || 'Item').slice(0, 18);
+    doc.text(itemTitle, margin, y);
+    doc.text(`${item.quantity} x Rs.${Number(item.price || 0).toFixed(0)}`, margin + 35, y);
+    doc.setFont('courier', 'bold');
+    doc.text(`Rs.${Number(item.total || 0).toFixed(2)}`, pageWidth - margin, y, { align: 'right' });
+    y += 4.5;
   });
 
-  // Table Bottom Line
-  doc.setDrawColor(226, 232, 240);
-  doc.line(margin, y, pageWidth - margin, y);
-  y += 6;
+  // Dashed divider
+  doc.setFont('courier', 'normal');
+  doc.text('------------------------------------------', pageWidth / 2, y, { align: 'center' });
+  y += 4;
 
-  // Totals Box (Right Side)
-  const totalBoxX = margin + 105;
-  const totalBoxWidth = contentWidth - 105;
-
-  doc.setFontSize(9);
-  doc.setTextColor(71, 85, 105);
-  doc.text('Subtotal:', totalBoxX, y);
-  doc.text(`Rs. ${Number(invoice.subtotal || invoice.grandTotal || 0).toFixed(2)}`, pageWidth - margin - 4, y, { align: 'right' });
+  // Totals
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(8);
+  doc.text('Subtotal:', margin + 25, y);
+  doc.text(`Rs.${Number(invoice.subtotal || invoice.grandTotal || 0).toFixed(2)}`, pageWidth - margin, y, { align: 'right' });
 
   if (Number(invoice.discount || 0) > 0) {
-    y += 5.5;
-    doc.setTextColor(225, 29, 72); // rose-600
-    doc.text('Discount:', totalBoxX, y);
-    doc.text(`- Rs. ${Number(invoice.discount).toFixed(2)}`, pageWidth - margin - 4, y, { align: 'right' });
+    y += 4;
+    doc.text('Discount:', margin + 25, y);
+    doc.text(`- Rs.${Number(invoice.discount).toFixed(2)}`, pageWidth - margin, y, { align: 'right' });
   }
 
-  y += 7;
-  doc.setFillColor(241, 245, 249);
-  doc.rect(totalBoxX - 2, y - 5, totalBoxWidth + 4, 10, 'F');
+  y += 4.5;
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(9);
+  doc.text('TOTAL PAID:', margin + 25, y);
+  doc.text(`Rs.${Number(invoice.grandTotal || 0).toFixed(2)}`, pageWidth - margin, y, { align: 'right' });
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(15, 23, 42);
-  doc.text('GRAND TOTAL:', totalBoxX, y + 2);
-  doc.setTextColor(5, 150, 105); // emerald-600
-  doc.text(`Rs. ${Number(invoice.grandTotal || 0).toFixed(2)}`, pageWidth - margin - 4, y + 2, { align: 'right' });
+  // Dashed divider
+  y += 4.5;
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(8);
+  doc.text('------------------------------------------', pageWidth / 2, y, { align: 'center' });
 
-  y += 18;
+  // Footer / UPI / Terms
+  if (snapshot.upiId) {
+    y += 4;
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(7.5);
+    doc.text(`UPI: ${snapshot.upiId}`, pageWidth / 2, y, { align: 'center' });
+  }
 
-  // Footer notes & terms
   if (snapshot.footerMessage) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(15, 23, 42);
+    y += 4;
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(7.5);
     doc.text(snapshot.footerMessage, pageWidth / 2, y, { align: 'center' });
-    y += 5;
   }
 
   if (snapshot.termsAndConditions) {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(148, 163, 184);
+    y += 4;
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(6.5);
+    doc.setTextColor(100, 116, 139);
     const splitTerms = doc.splitTextToSize(`Terms: ${snapshot.termsAndConditions.replace(/\n/g, ' ')}`, contentWidth);
-    doc.text(splitTerms, margin, y);
+    doc.text(splitTerms, pageWidth / 2, y, { align: 'center' });
+    y += (splitTerms.length - 1) * 3;
   }
 
-  // Save / Download PDF
-  const filename = `Invoice_${invoice.invoiceNumber || 'bill'}.pdf`;
-  doc.save(filename);
+  if (snapshot.showSignatory) {
+    y += 6;
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(51, 65, 85);
+    doc.text(snapshot.authorizedSignatoryText || 'Authorized Signatory', pageWidth - margin, y, { align: 'right' });
+  }
+
+  doc.save(`Bill_${invoice.invoiceNumber || 'receipt'}.pdf`);
 }

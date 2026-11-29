@@ -219,7 +219,10 @@ export default function Invoices() {
               </div>
 
               {/* Printable Receipt Paper */}
-              <div className="flex-1 p-4 sm:p-5 overflow-y-auto font-mono text-[11px] text-slate-900 space-y-3 print-receipt-area bg-white">
+              <div
+                id="invoice-printable-receipt"
+                className="flex-1 p-4 sm:p-5 overflow-y-auto font-mono text-[11px] text-slate-900 space-y-3 print-receipt-area bg-white"
+              >
                 <div className="text-center space-y-1 pb-3 border-b border-dashed border-slate-400">
                   <p className="font-extrabold text-xs uppercase tracking-wide text-slate-500">
                     {selectedInvoice.billSnapshot?.headerTitle || 'TAX INVOICE'}
@@ -227,11 +230,12 @@ export default function Invoices() {
                   <h2 className="font-black text-base uppercase leading-tight text-slate-950">
                     {selectedInvoice.billSnapshot?.businessName || 'BILLING STORE'}
                   </h2>
-                  {selectedInvoice.billSnapshot?.tagline && (
-                    <p className="text-[10px] text-slate-600 italic">
-                      {selectedInvoice.billSnapshot?.tagline}
-                    </p>
-                  )}
+                  {selectedInvoice.billSnapshot?.tagline &&
+                    !selectedInvoice.billSnapshot?.tagline.toLowerCase().includes('retail billing') && (
+                      <p className="text-[10px] text-slate-600 italic">
+                        {selectedInvoice.billSnapshot?.tagline}
+                      </p>
+                    )}
                   {selectedInvoice.billSnapshot?.showAddress && selectedInvoice.billSnapshot?.address && (
                     <p className="text-[10px] text-slate-600 leading-tight">
                       {selectedInvoice.billSnapshot?.address}
@@ -254,9 +258,6 @@ export default function Invoices() {
                     <p className="font-bold">Bill: #{selectedInvoice.invoiceNumber}</p>
                     <p>Customer: {selectedInvoice.customerName}</p>
                     {selectedInvoice.customerPhone && <p>Ph: {selectedInvoice.customerPhone}</p>}
-                    <p className="text-emerald-700 font-bold mt-1">
-                      Cashier: {selectedInvoice.billedBy?.name || 'Store Admin'} ({selectedInvoice.billedBy?.designation || selectedInvoice.billedBy?.role || 'Staff'})
-                    </p>
                   </div>
                   <div className="text-right space-y-0.5">
                     <p>Date: {new Date(selectedInvoice.createdAt).toLocaleDateString('en-IN')}</p>
@@ -335,7 +336,7 @@ export default function Invoices() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => downloadInvoicePdf(selectedInvoice)}
+                  onClick={() => downloadInvoicePdf(selectedInvoice, 'invoice-printable-receipt')}
                   className="flex-1 py-2.5 bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 border border-indigo-200/80 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-all"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -357,20 +358,30 @@ export default function Invoices() {
 
       <style>{`
         @media print {
+          @page {
+            size: auto;
+            margin: 4mm;
+          }
           body * {
-            visibility: hidden;
+            visibility: hidden !important;
           }
           .print-receipt-area, .print-receipt-area * {
-            visibility: visible;
+            visibility: visible !important;
           }
           .print-receipt-area {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            margin: 0;
-            padding: 8px !important;
+            position: absolute !important;
+            left: 0 !important;
+            right: 0 !important;
+            top: 0 !important;
+            width: 78mm !important;
+            max-width: 78mm !important;
+            margin: 0 auto !important;
+            padding: 4px !important;
             font-size: 11px !important;
+            background: #ffffff !important;
+            color: #000000 !important;
+            border: none !important;
+            box-shadow: none !important;
           }
         }
       `}</style>

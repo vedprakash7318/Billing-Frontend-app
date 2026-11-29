@@ -27,9 +27,11 @@ import {
   FileText,
   Tag,
   Wallet,
+  Download,
 } from 'lucide-react';
 import api from '../services/api';
 import { toastSuccess, toastError } from '../utils/alerts';
+import { downloadInvoicePdf } from '../utils/pdfGenerator';
 
 const ICON_MAP = {
   Banknote,
@@ -795,7 +797,10 @@ export default function Checkout() {
             )}
 
             {/* Printable Thermal Receipt */}
-            <div className="flex-1 p-4 sm:p-5 overflow-y-auto font-mono text-[11px] text-slate-900 space-y-3 print-receipt-area bg-white">
+            <div
+              id="checkout-printable-receipt"
+              className="flex-1 p-4 sm:p-5 overflow-y-auto font-mono text-[11px] text-slate-900 space-y-3 print-receipt-area bg-white"
+            >
               <div className="text-center space-y-1 pb-3 border-b border-dashed border-slate-400">
                 <p className="font-black text-xs uppercase tracking-wide">
                   {printedInvoice.billSnapshot?.headerTitle || 'TAX INVOICE'}
@@ -803,11 +808,12 @@ export default function Checkout() {
                 <h2 className="font-black text-base uppercase leading-tight text-slate-950">
                   {printedInvoice.billSnapshot?.businessName || 'BILLING STORE'}
                 </h2>
-                {printedInvoice.billSnapshot?.tagline && (
-                  <p className="text-[10px] text-slate-600 italic">
-                    {printedInvoice.billSnapshot?.tagline}
-                  </p>
-                )}
+                {printedInvoice.billSnapshot?.tagline &&
+                  !printedInvoice.billSnapshot?.tagline.toLowerCase().includes('retail billing') && (
+                    <p className="text-[10px] text-slate-600 italic">
+                      {printedInvoice.billSnapshot?.tagline}
+                    </p>
+                  )}
                 {printedInvoice.billSnapshot?.showAddress && printedInvoice.billSnapshot?.address && (
                   <p className="text-[10px] text-slate-600 leading-tight">
                     {printedInvoice.billSnapshot?.address}
@@ -924,16 +930,24 @@ export default function Checkout() {
               )}
               <button
                 type="button"
+                onClick={() => downloadInvoicePdf(printedInvoice, 'checkout-printable-receipt')}
+                className="flex-1 py-2.5 bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 border border-indigo-200/80 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-all"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>PDF</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => window.print()}
                 className="flex-1 py-2.5 bg-slate-950 hover:bg-slate-900 active:scale-95 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-all"
               >
                 <Printer className="w-4 h-4" />
-                <span>Print Again</span>
+                <span>Print</span>
               </button>
               <button
                 type="button"
                 onClick={handleDoneAndNew}
-                className="px-3.5 py-2.5 border border-slate-200 hover:bg-slate-100 rounded-xl text-xs font-bold text-slate-700 transition-all"
+                className="px-3 py-2.5 border border-slate-200 hover:bg-slate-100 rounded-xl text-xs font-bold text-slate-700 transition-all shrink-0"
               >
                 New Bill
               </button>
@@ -945,20 +959,30 @@ export default function Checkout() {
       {/* Clean Thermal Paper Print Media Query */}
       <style>{`
         @media print {
+          @page {
+            size: auto;
+            margin: 4mm;
+          }
           body * {
-            visibility: hidden;
+            visibility: hidden !important;
           }
           .print-receipt-area, .print-receipt-area * {
-            visibility: visible;
+            visibility: visible !important;
           }
           .print-receipt-area {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            margin: 0;
-            padding: 8px !important;
+            position: absolute !important;
+            left: 0 !important;
+            right: 0 !important;
+            top: 0 !important;
+            width: 78mm !important;
+            max-width: 78mm !important;
+            margin: 0 auto !important;
+            padding: 4px !important;
             font-size: 11px !important;
+            background: #ffffff !important;
+            color: #000000 !important;
+            border: none !important;
+            box-shadow: none !important;
           }
         }
       `}</style>

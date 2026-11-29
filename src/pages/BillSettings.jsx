@@ -45,7 +45,7 @@ export default function BillSettings() {
   const [settings, setSettings] = useState({
     headerTitle: 'TAX INVOICE',
     businessName: '',
-    tagline: 'Wholesale & Retail Billing',
+    tagline: '',
     address: '',
     phone: '',
     email: '',
@@ -74,7 +74,11 @@ export default function BillSettings() {
         api.get('/admin/payment-modes'),
       ]);
       if (setRes.data?.data) {
-        setSettings((prev) => ({ ...prev, ...setRes.data.data }));
+        const loaded = setRes.data.data;
+        if (loaded.tagline && loaded.tagline.toLowerCase().includes('retail billing')) {
+          loaded.tagline = '';
+        }
+        setSettings((prev) => ({ ...prev, ...loaded }));
       }
       if (modeRes.data?.data) {
         setPaymentModes(modeRes.data.data);
@@ -626,7 +630,9 @@ export default function BillSettings() {
                   <div className="text-center space-y-1 pb-3 border-b border-dashed border-slate-400">
                     <p className="font-extrabold text-xs uppercase tracking-wide">{settings.headerTitle}</p>
                     <h2 className="font-black text-sm uppercase">{settings.businessName || 'YOUR STORE NAME'}</h2>
-                    {settings.tagline && <p className="text-[10px] text-slate-600 italic">{settings.tagline}</p>}
+                    {settings.tagline && !settings.tagline.toLowerCase().includes('retail billing') && (
+                      <p className="text-[10px] text-slate-600 italic">{settings.tagline}</p>
+                    )}
                     {settings.showAddress && settings.address && (
                       <p className="text-[10px] text-slate-600 leading-tight">{settings.address}</p>
                     )}

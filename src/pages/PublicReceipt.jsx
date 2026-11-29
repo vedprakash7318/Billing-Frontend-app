@@ -84,7 +84,9 @@ export default function PublicReceipt() {
           <h2 className="font-black text-base uppercase leading-tight">
             {snap.businessName || 'BILLING STORE'}
           </h2>
-          {snap.tagline && <p className="text-[10px] text-slate-600 italic">{snap.tagline}</p>}
+          {snap.tagline && !snap.tagline.toLowerCase().includes('retail billing') && (
+            <p className="text-[10px] text-slate-600 italic">{snap.tagline}</p>
+          )}
           {snap.showAddress && snap.address && (
             <p className="text-[10px] text-slate-600 leading-tight">{snap.address}</p>
           )}
