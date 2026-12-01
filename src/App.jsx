@@ -27,6 +27,22 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
+function AdminOnlyRoute({ children }) {
+  const token = localStorage.getItem('client_admin_token');
+  if (!token) {
+    return <Navigate to="/login" replace />;
+  }
+  try {
+    const user = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
+    if (user?.role === 'STAFF') {
+      return <Navigate to="/" replace />;
+    }
+  } catch {
+    return <Navigate to="/" replace />;
+  }
+  return children;
+}
+
 export default function App() {
   return (
     <>
@@ -71,41 +87,41 @@ export default function App() {
       <Route
         path="/bill-settings"
         element={
-          <ProtectedRoute>
+          <AdminOnlyRoute>
             <BillSettings />
-          </ProtectedRoute>
+          </AdminOnlyRoute>
         }
       />
       <Route
         path="/payment-modes"
         element={
-          <ProtectedRoute>
+          <AdminOnlyRoute>
             <PaymentModes />
-          </ProtectedRoute>
+          </AdminOnlyRoute>
         }
       />
       <Route
         path="/employees"
         element={
-          <ProtectedRoute>
+          <AdminOnlyRoute>
             <Employees />
-          </ProtectedRoute>
+          </AdminOnlyRoute>
         }
       />
       <Route
         path="/employees/new"
         element={
-          <ProtectedRoute>
+          <AdminOnlyRoute>
             <EmployeeForm />
-          </ProtectedRoute>
+          </AdminOnlyRoute>
         }
       />
       <Route
         path="/employees/:id/edit"
         element={
-          <ProtectedRoute>
+          <AdminOnlyRoute>
             <EmployeeForm />
-          </ProtectedRoute>
+          </AdminOnlyRoute>
         }
       />
       <Route
@@ -167,9 +183,9 @@ export default function App() {
       <Route
         path="/subscription"
         element={
-          <ProtectedRoute>
+          <AdminOnlyRoute>
             <SubscriptionPlans />
-          </ProtectedRoute>
+          </AdminOnlyRoute>
         }
       />
       <Route

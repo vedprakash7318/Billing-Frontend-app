@@ -15,6 +15,8 @@ import { downloadInvoicePdf } from '../utils/pdfGenerator';
 import { InvoicesSkeleton } from '../components/Skeletons';
 
 export default function Invoices() {
+  const currentUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
+  const isStaff = currentUser?.role === 'STAFF';
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -51,8 +53,8 @@ export default function Invoices() {
 
   return (
     <AppLayout
-      title="Past Bills & Invoices"
-      subtitle={`${pagination.total} sales receipts`}
+      title={isStaff ? 'My Past Bills' : 'Past Bills & Invoices'}
+      subtitle={isStaff ? `${pagination.total} bills created by you` : `${pagination.total} sales receipts`}
       backTo="/"
     >
       <div className="space-y-3.5">

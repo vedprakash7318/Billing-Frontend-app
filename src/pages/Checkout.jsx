@@ -74,6 +74,7 @@ export default function Checkout() {
   const [paymentModes, setPaymentModes] = useState([]);
 
   const currentUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
+  const isStaff = currentUser?.role === 'STAFF';
   const [employees, setEmployees] = useState([]);
   const [cashier, setCashier] = useState({
     user: currentUser?.id || currentUser?._id || null,
@@ -98,48 +99,44 @@ export default function Checkout() {
       })
       .catch((err) => console.error('Failed to load payment modes:', err));
 
-    // 2. Load quota statuses
+    // 2. Load quota statuses (Staff uses /admin/stats; Admin uses /admin/subscription)
     api
-      .get('/admin/subscription')
+      .get(isStaff ? '/admin/stats' : '/admin/subscription')
       .then((res) => {
-        if (res.data?.data?.quotas) {
-          setQuotas(res.data.data.quotas);
+        const q = res.data?.data?.quotas;
+        if (q) {
+          setQuotas(q);
           // Auto-fallback if active choice is disabled
-          if (res.data.data.quotas.isSmsGloballyEnabled === false && deliveryMethod === 'SMS') {
+          if (q.isSmsGloballyEnabled === false && deliveryMethod === 'SMS') {
             setDeliveryMethod('PRINT');
           }
-          if (res.data.data.quotas.isWhatsAppGloballyEnabled === false && deliveryMethod === 'WHATSAPP') {
+          if (q.isWhatsAppGloballyEnabled === false && deliveryMethod === 'WHATSAPP') {
             setDeliveryMethod('PRINT');
           }
         }
       })
       .catch(() => {});
 
-    // 3. Load employees for cashier attribution
-    api
-      .get('/admin/employees')
-      .then((res) => {
-        if (res.data?.data && res.data.data.length > 0) {
-          setEmployees(res.data.data);
-          const activeStaff = res.data.data.filter((e) => e.status === 'ACTIVE');
-          if (currentUser?.role === 'STAFF') {
-            setCashier({
-              user: currentUser.id || currentUser._id,
-              name: currentUser.name,
-              role: 'STAFF',
-              designation: currentUser.designation || 'Cashier',
-            });
-          } else if (activeStaff.length > 0) {
-            setCashier({
-              user: activeStaff[0]._id,
-              name: activeStaff[0].name,
-              role: 'STAFF',
-              designation: activeStaff[0].designation || 'Cashier',
-            });
+    // 3. Load employees for cashier attribution (Admin only; Staff is always billed as themselves)
+    if (!isStaff) {
+      api
+        .get('/admin/employees')
+        .then((res) => {
+          if (res.data?.data && res.data.data.length > 0) {
+            setEmployees(res.data.data);
+            const activeStaff = res.data.data.filter((e) => e.status === 'ACTIVE');
+            if (activeStaff.length > 0) {
+              setCashier({
+                user: activeStaff[0]._id,
+                name: activeStaff[0].name,
+                role: 'STAFF',
+                designation: activeStaff[0].designation || 'Cashier',
+              });
+            }
           }
-        }
-      })
-      .catch(() => {});
+        })
+        .catch(() => {});
+    }
   }, []);
 
   // Sync cart changes back to localStorage and notify layout
@@ -479,8 +476,8 @@ export default function Checkout() {
               />
             </div>
 
-            {/* Cashier / Billed By Selector */}
-            {employees.length > 0 && (
+            {/* Cashier / Billed By Selector (Admin only) */}
+            {!isStaff && employees.length > 0 && (
               <div className="pt-2 border-t border-slate-100">
                 <label className="text-[11px] font-bold text-slate-500 mb-1 flex items-center justify-between">
                   <span className="flex items-center gap-1">

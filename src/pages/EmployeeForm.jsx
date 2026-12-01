@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import AppLayout from '../components/AppLayout';
-import { Users, Save, AlertCircle, KeyRound } from 'lucide-react';
+import { Users, Save, AlertCircle, KeyRound, Lock, ArrowUpRight } from 'lucide-react';
 import api from '../services/api';
 import { toastSuccess, toastError } from '../utils/alerts';
 import { FormSkeleton } from '../components/Skeletons';
@@ -23,6 +23,7 @@ export default function EmployeeForm() {
   const [loading, setLoading] = useState(isEditing);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [quotaInfo, setQuotaInfo] = useState(null);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -35,28 +36,38 @@ export default function EmployeeForm() {
   });
 
   useEffect(() => {
-    if (!isEditing) return;
-    setLoading(true);
-    api
-      .get(`/admin/employees/${id}`)
-      .then((res) => {
-        const emp = res.data?.data;
-        if (emp) {
-          setFormData({
-            name: emp.name || '',
-            email: emp.email || '',
-            phone: emp.phone || '',
-            designation: emp.designation || 'Cashier',
-            password: '',
-            newPassword: '',
-            status: emp.status || 'ACTIVE',
-          });
-        }
-      })
-      .catch((err) => {
-        setError(err.response?.data?.error || 'Failed to load employee details');
-      })
-      .finally(() => setLoading(false));
+    if (isEditing) {
+      setLoading(true);
+      api
+        .get(`/admin/employees/${id}`)
+        .then((res) => {
+          const emp = res.data?.data;
+          if (emp) {
+            setFormData({
+              name: emp.name || '',
+              email: emp.email || '',
+              phone: emp.phone || '',
+              designation: emp.designation || 'Cashier',
+              password: '',
+              newPassword: '',
+              status: emp.status || 'ACTIVE',
+            });
+          }
+        })
+        .catch((err) => {
+          setError(err.response?.data?.error || 'Failed to load employee details');
+        })
+        .finally(() => setLoading(false));
+    } else {
+      api
+        .get('/admin/employees')
+        .then((res) => {
+          if (res.data?.quota) {
+            setQuotaInfo(res.data.quota);
+          }
+        })
+        .catch(() => {});
+    }
   }, [id, isEditing]);
 
   const generatePassword = () => {
@@ -124,6 +135,34 @@ export default function EmployeeForm() {
           <FormSkeleton />
         ) : (
           <form onSubmit={handleSubmit} className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+            {!isEditing && quotaInfo?.isLimitReached && (
+              <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl space-y-2">
+                <div className="flex items-start gap-2.5">
+                  <div className="p-1.5 bg-amber-100 text-amber-700 rounded-lg shrink-0 mt-0.5">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-black text-amber-950">
+                      Staff Limit Reached ({quotaInfo.current} / {quotaInfo.max})
+                    </h4>
+                    <p className="text-[11px] text-amber-800 mt-0.5 font-medium leading-relaxed">
+                      Your store's current subscription plan ({quotaInfo.planName}) allows up to {quotaInfo.max} cashier staff accounts. To add another employee, please upgrade your subscription.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex justify-end">
+                  <Link
+                    to="/subscription"
+                    className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+                  >
+                    <span>Upgrade Subscription Plan</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+            )}
+
             {error && (
               <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -260,8 +299,8 @@ export default function EmployeeForm() {
               </Link>
               <button
                 type="submit"
-                disabled={saving}
-                className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20 disabled:opacity-50"
+                disabled={saving || (!isEditing && quotaInfo?.isLimitReached)}
+                className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Save className="w-4 h-4" />
                 <span>{saving ? 'Saving...' : isEditing ? 'Update Employee' : 'Add Employee'}</span>

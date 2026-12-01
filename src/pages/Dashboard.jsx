@@ -9,6 +9,11 @@ import {
   BarChart3,
   CreditCard,
   FileSpreadsheet,
+  Award,
+  Plus,
+  History,
+  ArrowRight,
+  UserCheck,
 } from 'lucide-react';
 import api from '../services/api';
 import { DashboardSkeleton } from '../components/Skeletons';
@@ -38,6 +43,7 @@ export default function Dashboard() {
   }, []);
 
   const currentUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
+  const isStaff = currentUser?.role === 'STAFF' || Boolean(stats?.isStaffView);
   const store = stats?.store || {
     name: currentUser?.tenant?.businessName || 'Dashboard',
     tagline: '',
@@ -48,6 +54,24 @@ export default function Dashboard() {
   const charts = stats?.charts || {};
   const paymentBreakdown = stats?.paymentBreakdown || [];
   const quotas = stats?.quotas;
+
+  // Staff-specific performance data
+  const staffStats = stats?.staffStats || {};
+  const staffTimeframe = timeframe === 'week' ? 'week' : 'day';
+  const staffMetricType = metricType === 'count' ? 'count' : 'sales';
+  const staffActiveChartData = useMemo(() => {
+    if (!staffStats?.charts) return [];
+    return staffTimeframe === 'week' ? (staffStats.charts.week || []) : (staffStats.charts.day || []);
+  }, [staffStats, staffTimeframe]);
+
+  const maxStaffChartValue = useMemo(() => {
+    if (!staffActiveChartData.length) return 100;
+    const values = staffActiveChartData.map((d) =>
+      staffMetricType === 'count' ? (d.count || 0) : (d.sales || 0)
+    );
+    const max = Math.max(...values, 0);
+    return max > 0 ? max * 1.15 : 100;
+  }, [staffActiveChartData, staffMetricType]);
 
   // Selected period data
   const currentPeriod = useMemo(() => {
@@ -86,7 +110,456 @@ export default function Dashboard() {
     >
       {loading ? (
         <DashboardSkeleton />
+      ) : isStaff ? (
+        /* ==================== STAFF PERSONAL PERFORMANCE DASHBOARD ==================== */
+        <div className="space-y-3.5 pb-6">
+          {/* 1. Staff Greeting & Quick Billing CTA */}
+          <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 text-white rounded-3xl p-4 sm:p-5 shadow-md flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-black uppercase tracking-wider">
+                  <UserCheck className="w-3 h-3" />
+                  {stats?.staff?.designation || currentUser?.designation || 'Cashier'}
+                </span>
+              </div>
+              <h2 className="text-base sm:text-lg font-black text-white truncate mt-1.5">
+                Hi, {stats?.staff?.name || currentUser?.name || 'Staff'}
+              </h2>
+              <p className="text-[11px] text-slate-300 mt-0.5">
+                Your personal billing & sales comparison
+              </p>
+            </div>
+
+            <Link
+              to="/billing"
+              className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-black text-xs rounded-2xl shadow-lg shadow-emerald-500/25 flex items-center gap-1.5 shrink-0 transition-all"
+            >
+              <Plus className="w-4 h-4 stroke-[3]" />
+              <span>New Bill</span>
+            </Link>
+          </div>
+
+          {/* 2. Staff Timeframe Switch: Today vs Yesterday | Last 7 Days */}
+          <div className="bg-white rounded-2xl p-1.5 border border-slate-200/80 shadow-xs">
+            <div className="grid grid-cols-2 w-full gap-1 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => {
+                  setTimeframe('day');
+                  setHoveredPoint(null);
+                }}
+                className={`py-2 rounded-xl transition-all ${
+                  staffTimeframe === 'day'
+                    ? 'bg-slate-900 text-white font-black shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                Today vs Yesterday
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTimeframe('week');
+                  setHoveredPoint(null);
+                }}
+                className={`py-2 rounded-xl transition-all ${
+                  staffTimeframe === 'week'
+                    ? 'bg-slate-900 text-white font-black shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                Last 7 Days
+              </button>
+            </div>
+          </div>
+
+          {/* 3. Staff KPI Cards (Today, Yesterday, Bills, Difference / AOV) */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {/* Card 1: Today's My Sales */}
+            <div className="bg-white rounded-2xl p-3 sm:p-3.5 border border-slate-200/80 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                  Today's Sales
+                </span>
+                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded">
+                  My Bills
+                </span>
+              </div>
+              <div className="mt-1.5">
+                <span className="text-xl sm:text-2xl font-black text-slate-950 font-mono tracking-tight block">
+                  ₹{(staffStats.today?.sales ?? 0).toLocaleString('en-IN')}
+                </span>
+                <div className="flex items-center gap-1 mt-1 text-[10px] font-bold">
+                  <span
+                    className={`inline-flex items-center gap-0.5 ${
+                      (staffStats.comparison?.growthPercent ?? 0) >= 0
+                        ? 'text-emerald-700'
+                        : 'text-rose-700'
+                    }`}
+                  >
+                    {(staffStats.comparison?.growthPercent ?? 0) >= 0 ? (
+                      <TrendingUp className="w-3 h-3" />
+                    ) : (
+                      <TrendingDown className="w-3 h-3" />
+                    )}
+                    {(staffStats.comparison?.growthPercent ?? 0) >= 0 ? '+' : ''}
+                    {staffStats.comparison?.growthPercent ?? 0}% vs Yesterday
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 2: Yesterday's My Sales */}
+            <div className="bg-white rounded-2xl p-3 sm:p-3.5 border border-slate-200/80 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                  Yesterday's Sales
+                </span>
+                <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.2 rounded">
+                  Previous
+                </span>
+              </div>
+              <div className="mt-1.5">
+                <span className="text-xl sm:text-2xl font-black text-slate-900 font-mono tracking-tight block">
+                  ₹{(staffStats.yesterday?.sales ?? 0).toLocaleString('en-IN')}
+                </span>
+                <div className="mt-1 text-[10px] text-slate-500 font-medium">
+                  {staffStats.yesterday?.bills ?? 0} bills created yesterday
+                </div>
+              </div>
+            </div>
+
+            {/* Card 3: Bills Count */}
+            <div className="bg-white rounded-2xl p-3 sm:p-3.5 border border-slate-200/80 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                  {staffTimeframe === 'week' ? '7-Day Bills' : "Today's Bills"}
+                </span>
+                <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.2 rounded">
+                  Counter
+                </span>
+              </div>
+              <div className="mt-1.5">
+                <span className="text-xl sm:text-2xl font-black text-slate-950 font-mono tracking-tight block">
+                  {staffTimeframe === 'week'
+                    ? staffStats.week?.bills ?? 0
+                    : staffStats.today?.bills ?? 0}{' '}
+                  <span className="text-xs font-bold text-slate-400">Bills</span>
+                </span>
+                <div className="mt-1 text-[10px] text-slate-500 font-medium">
+                  {staffTimeframe === 'week'
+                    ? `₹${(staffStats.week?.sales ?? 0).toLocaleString('en-IN')} in 7 days`
+                    : `${(staffStats.comparison?.countDifference ?? 0) >= 0 ? '+' : ''}${
+                        staffStats.comparison?.countDifference ?? 0
+                      } vs yesterday (${staffStats.yesterday?.bills ?? 0})`}
+                </div>
+              </div>
+            </div>
+
+            {/* Card 4: Net Difference & My Avg Bill */}
+            <div className="bg-white rounded-2xl p-3 sm:p-3.5 border border-slate-200/80 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                  Day Comparison
+                </span>
+                <span className="text-[10px] font-bold text-teal-700 bg-teal-50 px-1.5 py-0.2 rounded">
+                  <Award className="w-3 h-3 inline -mt-0.5 mr-0.5" />
+                  Diff
+                </span>
+              </div>
+              <div className="mt-1.5">
+                <span
+                  className={`text-xl sm:text-2xl font-black font-mono tracking-tight block ${
+                    (staffStats.comparison?.salesDifference ?? 0) >= 0
+                      ? 'text-emerald-700'
+                      : 'text-rose-700'
+                  }`}
+                >
+                  {(staffStats.comparison?.salesDifference ?? 0) >= 0 ? '+' : '-'}₹
+                  {Math.abs(staffStats.comparison?.salesDifference ?? 0).toLocaleString('en-IN')}
+                </span>
+                <div className="mt-1 text-[10px] text-slate-500 font-medium">
+                  Avg Bill: ₹
+                  {(
+                    (staffTimeframe === 'week'
+                      ? staffStats.week?.aov
+                      : staffStats.today?.aov) ?? 0
+                  ).toLocaleString('en-IN')}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 4. Today vs Yesterday Visual Split Comparison Strip */}
+          <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between text-xs font-bold flex-wrap gap-1">
+              <span className="text-slate-800 flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                Today: ₹{(staffStats.today?.sales ?? 0).toLocaleString('en-IN')} ({staffStats.today?.bills ?? 0} bills)
+              </span>
+              <span className="text-slate-500 flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
+                Yesterday: ₹{(staffStats.yesterday?.sales ?? 0).toLocaleString('en-IN')} ({staffStats.yesterday?.bills ?? 0} bills)
+              </span>
+            </div>
+
+            <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
+              <div
+                className="h-full bg-emerald-500 transition-all duration-500"
+                style={{
+                  width: `${
+                    (staffStats.today?.sales ?? 0) + (staffStats.yesterday?.sales ?? 0) > 0
+                      ? Math.round(
+                          ((staffStats.today?.sales ?? 0) /
+                            ((staffStats.today?.sales ?? 0) + (staffStats.yesterday?.sales ?? 0))) *
+                            100
+                        )
+                      : 50
+                  }%`,
+                }}
+              />
+              <div
+                className="h-full bg-slate-300 transition-all duration-500"
+                style={{
+                  width: `${
+                    (staffStats.today?.sales ?? 0) + (staffStats.yesterday?.sales ?? 0) > 0
+                      ? Math.round(
+                          ((staffStats.yesterday?.sales ?? 0) /
+                            ((staffStats.today?.sales ?? 0) + (staffStats.yesterday?.sales ?? 0))) *
+                            100
+                        )
+                      : 50
+                  }%`,
+                }}
+              />
+            </div>
+
+            <p className="text-[11px] font-semibold text-slate-500">
+              {(staffStats.comparison?.salesDifference ?? 0) > 0
+                ? `Great job! You are ₹${(staffStats.comparison?.salesDifference ?? 0).toLocaleString('en-IN')} ahead of yesterday.`
+                : (staffStats.comparison?.salesDifference ?? 0) < 0
+                ? `You are ₹${Math.abs(staffStats.comparison?.salesDifference ?? 0).toLocaleString('en-IN')} behind yesterday's total.`
+                : 'Your sales match yesterday so far.'}
+            </p>
+          </div>
+
+          {/* 5. Staff Performance Graph (Sales & Bills Count only) */}
+          <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-emerald-600" />
+                <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                  {staffTimeframe === 'week' ? '7-Day Performance' : 'Today vs Yesterday Graph'}
+                </h3>
+              </div>
+
+              <div className="bg-slate-100 p-0.5 rounded-xl flex items-center text-[10px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setMetricType('sales')}
+                  className={`px-2.5 py-1 rounded-lg transition-all ${
+                    staffMetricType === 'sales'
+                      ? 'bg-white text-slate-950 font-black shadow-xs'
+                      : 'text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  ₹ My Sales
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMetricType('count')}
+                  className={`px-2.5 py-1 rounded-lg transition-all ${
+                    staffMetricType === 'count'
+                      ? 'bg-white text-slate-950 font-black shadow-xs'
+                      : 'text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  Bills Count
+                </button>
+              </div>
+            </div>
+
+            <div className="relative pt-1">
+              {hoveredPoint && (
+                <div className="absolute top-0 right-0 bg-slate-900 text-white px-2.5 py-1 rounded-lg text-[11px] font-mono shadow-md z-10 flex items-center gap-1.5">
+                  <span className="text-emerald-400 font-bold">{hoveredPoint.label}:</span>
+                  <span>₹{(hoveredPoint.sales ?? 0).toLocaleString('en-IN')}</span>
+                  <span className="text-slate-400">({hoveredPoint.count ?? 0} bills)</span>
+                </div>
+              )}
+
+              <div className="h-40 sm:h-48 w-full flex items-end gap-2 sm:gap-3 pt-6 px-2 border-b border-slate-100">
+                {staffActiveChartData.map((d, index) => {
+                  const val = staffMetricType === 'count' ? d.count : d.sales;
+                  const heightPercent =
+                    maxStaffChartValue > 0 ? Math.max((val / maxStaffChartValue) * 100, 4) : 4;
+                  const isHovered = hoveredPoint?.label === d.label;
+
+                  return (
+                    <div
+                      key={index}
+                      className="flex-1 flex flex-col items-center justify-end h-full group relative cursor-pointer"
+                      onMouseEnter={() => setHoveredPoint(d)}
+                      onMouseLeave={() => setHoveredPoint(null)}
+                      onTouchStart={() => setHoveredPoint(d)}
+                    >
+                      <div
+                        className={`transition-all duration-300 w-full max-w-[64px] rounded-t-xl ${
+                          isHovered
+                            ? 'bg-gradient-to-t from-emerald-600 to-teal-400 shadow-md shadow-emerald-500/30'
+                            : d.label === 'Today'
+                            ? 'bg-gradient-to-t from-emerald-500 to-teal-400'
+                            : 'bg-slate-200 group-hover:bg-emerald-300'
+                        }`}
+                        style={{ height: `${heightPercent}%` }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 pt-2 px-2">
+                {staffActiveChartData.map((d, index) => (
+                  <span
+                    key={index}
+                    className={`flex-1 text-center truncate ${
+                      d.label === 'Today' ? 'text-emerald-700 font-black' : ''
+                    }`}
+                  >
+                    {d.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* 6. Day-wise Performance Breakdown */}
+          <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                <span>
+                  {staffTimeframe === 'week' ? '7-Day Breakdown' : 'Day Comparison Details'}
+                </span>
+              </h3>
+              <span className="text-[10px] text-slate-400">Your counter totals</span>
+            </div>
+
+            <div className="divide-y divide-slate-100 text-xs">
+              {staffActiveChartData.map((row, idx) => (
+                <div key={idx} className="py-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`font-bold ${
+                        row.label === 'Today' ? 'text-emerald-700 font-black' : 'text-slate-800'
+                      }`}
+                    >
+                      {row.label}
+                    </span>
+                    {row.date && (
+                      <span className="text-[10px] text-slate-400 font-mono">{row.date}</span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-3 font-mono text-[11px]">
+                    <span className="text-slate-500">{row.count} bills</span>
+                    <span className="font-black text-slate-950 text-right min-w-[70px]">
+                      ₹{(row.sales ?? 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 7. Today's Counter Collection & Recent My Bills */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {/* Today's Payment Mode Collection (Cash Drawer Tally) */}
+            <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-2.5">
+              <div className="flex items-center justify-between pb-1 border-b border-slate-100">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-900">
+                  Today's Counter Collection
+                </span>
+                <span className="text-[10px] text-slate-400 font-semibold">By mode</span>
+              </div>
+              <div className="space-y-2">
+                {(staffStats.todayPaymentBreakdown || []).map((pm) => (
+                  <div key={pm.mode} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs font-bold">
+                      <span className="text-slate-700 flex items-center gap-1">
+                        <CreditCard className="w-3 h-3 text-slate-400" />
+                        {pm.mode}
+                      </span>
+                      <span className="text-slate-900 font-mono">
+                        ₹{pm.sales.toLocaleString('en-IN')}{' '}
+                        <span className="text-slate-400 text-[10px]">({pm.percent}%)</span>
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${
+                          pm.mode === 'UPI'
+                            ? 'bg-emerald-500'
+                            : pm.mode === 'Cash'
+                            ? 'bg-teal-500'
+                            : 'bg-indigo-500'
+                        }`}
+                        style={{ width: `${pm.percent}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Recent Bills Created By This Staff */}
+            <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-2.5">
+              <div className="flex items-center justify-between pb-1 border-b border-slate-100">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
+                  <History className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>My Recent Bills</span>
+                </span>
+                <Link
+                  to="/invoices"
+                  className="text-emerald-700 text-[10px] font-bold flex items-center gap-0.5 hover:underline"
+                >
+                  <span>View All</span>
+                  <ArrowRight className="w-3 h-3" />
+                </Link>
+              </div>
+
+              {(staffStats.recentInvoices || []).length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400">
+                  No bills created yet. Tap <strong>New Bill</strong> to start!
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {staffStats.recentInvoices.map((inv) => (
+                    <div key={inv.id} className="py-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">
+                          #{inv.invoiceNumber} • {inv.customerName}
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          {inv.paymentMode} •{' '}
+                          {new Date(inv.createdAt).toLocaleTimeString('en-IN', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </p>
+                      </div>
+                      <span className="text-xs font-black font-mono text-slate-900 shrink-0">
+                        ₹{Number(inv.grandTotal || 0).toFixed(0)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       ) : (
+        /* ==================== STORE ADMIN EXECUTIVE DASHBOARD ==================== */
         <div className="space-y-3.5 pb-6">
 
         {/* 1. SUBSCRIPTION EXPIRY ALERT (ONLY IF <= 10 DAYS) */}

@@ -12,6 +12,9 @@ import {
   Phone,
   Mail,
   Briefcase,
+  AlertCircle,
+  Lock,
+  ArrowUpRight,
 } from 'lucide-react';
 import api from '../services/api';
 import { confirmDialog, toastSuccess, toastError } from '../utils/alerts';
@@ -21,6 +24,7 @@ export default function Employees() {
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [quota, setQuota] = useState(null);
 
   const fetchEmployees = async () => {
     setLoading(true);
@@ -28,6 +32,9 @@ export default function Employees() {
       const res = await api.get('/admin/employees', { params: { search: search.trim() } });
       if (res.data?.success) {
         setEmployees(res.data.data || []);
+        if (res.data.quota) {
+          setQuota(res.data.quota);
+        }
       }
     } catch (err) {
       console.error(err);
@@ -89,16 +96,80 @@ export default function Employees() {
       subtitle={`${employees.length} staff members`}
       backTo="/profile"
       actionButton={
-        <Link
-          to="/employees/new"
-          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Add</span>
-        </Link>
+        quota?.isLimitReached ? (
+          <Link
+            to="/subscription"
+            className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm"
+            title="Staff quota reached. Upgrade plan"
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span>Upgrade</span>
+          </Link>
+        ) : (
+          <Link
+            to="/employees/new"
+            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add</span>
+          </Link>
+        )
       }
     >
       <div className="space-y-4">
+        {/* Quota Indicator Banner */}
+        {quota && (
+          <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-black text-slate-800">
+                    {quota.max > 0 ? 'Cashier & Staff Quota' : 'Multi-counter Staff Access'}
+                  </h4>
+                  <p className="text-[11px] text-slate-500 font-medium">
+                    Store Plan: <span className="font-bold text-slate-700">{quota.planName}</span>
+                  </p>
+                </div>
+              </div>
+
+              <span
+                className={`text-[11px] font-black px-2.5 py-1 rounded-full border ${
+                  quota.isLimitReached
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : quota.max > 0
+                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                }`}
+              >
+                {quota.max > 0
+                  ? `${quota.current} / ${quota.max} Created`
+                  : '⚡ Unlimited Logins'}
+              </span>
+            </div>
+
+            {quota.isLimitReached && (
+              <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-amber-50/70 p-3 rounded-xl border border-amber-200/80">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <p className="text-[11px] text-amber-900 font-medium leading-relaxed">
+                    Staff quota limit reached! Your current plan allows up to {quota.max} staff member{quota.max > 1 ? 's' : ''}. Upgrade your subscription to add more cashier logins.
+                  </p>
+                </div>
+                <Link
+                  to="/subscription"
+                  className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold rounded-lg shrink-0 text-center shadow-xs flex items-center justify-center gap-1"
+                >
+                  <span>Upgrade Plan</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Search Bar */}
         <div className="relative">
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -121,13 +192,23 @@ export default function Employees() {
             <p className="text-xs text-slate-500">
               Add your cashiers, billing staff, or store managers to manage your store.
             </p>
-            <Link
-              to="/employees/new"
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl shadow-sm"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add First Employee</span>
-            </Link>
+            {quota?.isLimitReached ? (
+              <Link
+                to="/subscription"
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl shadow-sm"
+              >
+                <Lock className="w-4 h-4" />
+                <span>Upgrade Plan to Add Staff</span>
+              </Link>
+            ) : (
+              <Link
+                to="/employees/new"
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl shadow-sm"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add First Employee</span>
+              </Link>
+            )}
           </div>
         ) : (
           <div className="space-y-3">

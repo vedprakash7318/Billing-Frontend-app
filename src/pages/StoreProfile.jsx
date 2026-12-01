@@ -16,6 +16,10 @@ import {
   Printer,
   Receipt,
   Users,
+  HelpCircle,
+  Briefcase,
+  Phone,
+  Mail,
 } from 'lucide-react';
 import api from '../services/api';
 import { confirmDialog } from '../utils/alerts';
@@ -23,6 +27,7 @@ import { ProfileSkeleton } from '../components/Skeletons';
 
 export default function StoreProfile() {
   const navigate = useNavigate();
+  const localUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -82,34 +87,48 @@ export default function StoreProfile() {
     loadData();
   }, []);
 
-  // Save Profile (Personal & Store Creation Info)
+  const user = profileData.user;
+  const tenant = profileData.tenant;
+  const isStaff = (user?.role || localUser?.role) === 'STAFF';
+
+  // Save Profile (Staff: Personal only; Admin: Personal & Store Info)
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
 
     if (!profileForm.name.trim()) {
-      setErrorMsg('Admin Name is required');
+      setErrorMsg(isStaff ? 'Name is required' : 'Admin Name is required');
       return;
     }
-    if (!profileForm.businessName.trim()) {
+    if (!isStaff && !profileForm.businessName.trim()) {
       setErrorMsg('Business / Store Name is required');
+      return;
+    }
+
+    if (profileForm.password.trim() && profileForm.password.trim().length < 6) {
+      setErrorMsg('New password must be at least 6 characters');
       return;
     }
 
     setSaving(true);
     try {
-      const payload = {
-        name: profileForm.name.trim(),
-        phone: profileForm.phone.trim(),
-        businessName: profileForm.businessName.trim(),
-        address: profileForm.address.trim(),
-        city: profileForm.city.trim(),
-        state: profileForm.state.trim(),
-        pincode: profileForm.pincode.trim(),
-        gstin: profileForm.gstin.trim(),
-        logo: profileForm.logo.trim(),
-      };
+      const payload = isStaff
+        ? {
+            name: profileForm.name.trim(),
+            phone: profileForm.phone.trim(),
+          }
+        : {
+            name: profileForm.name.trim(),
+            phone: profileForm.phone.trim(),
+            businessName: profileForm.businessName.trim(),
+            address: profileForm.address.trim(),
+            city: profileForm.city.trim(),
+            state: profileForm.state.trim(),
+            pincode: profileForm.pincode.trim(),
+            gstin: profileForm.gstin.trim(),
+            logo: profileForm.logo.trim(),
+          };
 
       if (profileForm.password.trim()) {
         payload.password = profileForm.password.trim();
@@ -117,23 +136,30 @@ export default function StoreProfile() {
 
       const res = await api.put('/auth/profile', payload);
       if (res.data?.success) {
-        const { user, tenant } = res.data.data;
-        setProfileData({ user, tenant });
+        const { user: updatedUser, tenant: updatedTenant } = res.data.data;
+        setProfileData({ user: updatedUser, tenant: updatedTenant });
 
         // Update localStorage
-        const localUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
+        const storedUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
         const updatedLocal = {
-          ...localUser,
-          name: user.name,
-          phone: user.phone,
-          tenant: {
-            ...localUser.tenant,
-            ...tenant,
-          },
+          ...storedUser,
+          name: updatedUser.name,
+          phone: updatedUser.phone,
+          tenant: isStaff
+            ? storedUser.tenant
+            : {
+                ...storedUser.tenant,
+                ...updatedTenant,
+              },
         };
         localStorage.setItem('client_admin_user', JSON.stringify(updatedLocal));
 
-        setSuccessMsg('Profile & Store details updated successfully!');
+        setProfileForm((prev) => ({ ...prev, password: '' }));
+        setSuccessMsg(
+          isStaff
+            ? 'Your personal profile updated successfully!'
+            : 'Profile & Store details updated successfully!'
+        );
         setIsEditingProfile(false);
         setTimeout(() => setSuccessMsg(''), 3500);
       } else {
@@ -149,7 +175,7 @@ export default function StoreProfile() {
   // Safe Logout
   const handleLogout = async () => {
     const confirmed = await confirmDialog({
-      title: 'Log Out of Store?',
+      title: isStaff ? 'Log Out?' : 'Log Out of Store?',
       text: 'You will need your login credentials to sign in again.',
     });
     if (!confirmed) return;
@@ -159,13 +185,10 @@ export default function StoreProfile() {
     navigate('/login');
   };
 
-  const user = profileData.user;
-  const tenant = profileData.tenant;
-
   return (
     <AppLayout
-      title="Store Profile & Settings"
-      subtitle="Account & Store Details"
+      title={isStaff ? 'My Profile' : 'Store Profile & Settings'}
+      subtitle={isStaff ? 'Personal Account Settings' : 'Account & Store Details'}
       actionButton={
         !isEditingProfile ? (
           <button
@@ -210,7 +233,7 @@ export default function StoreProfile() {
                         <User className="w-4 h-4" />
                       </div>
                       <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
-                        Admin Personal Details
+                        {isStaff ? 'My Personal Details' : 'Admin Personal Details'}
                       </h3>
                     </div>
                     <button
@@ -225,7 +248,7 @@ export default function StoreProfile() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                        Owner / Admin Name *
+                        {isStaff ? 'Your Full Name *' : 'Owner / Admin Name *'}
                       </label>
                       <input
                         type="text"
@@ -267,14 +290,42 @@ export default function StoreProfile() {
                         className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs text-slate-500 font-medium cursor-not-allowed select-all"
                       />
                       <p className="text-[10px] text-slate-400 mt-1">
-                        Login email cannot be changed directly for store account security.
+                        Login email cannot be changed directly for account security.
                       </p>
                     </div>
+
+                    {isStaff && (
+                      <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-400 mb-1">
+                            Assigned Role / Designation
+                          </label>
+                          <input
+                            type="text"
+                            disabled
+                            value={user?.designation || 'Cashier'}
+                            className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs text-slate-500 font-bold cursor-not-allowed"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-400 mb-1">
+                            Assigned Store
+                          </label>
+                          <input
+                            type="text"
+                            disabled
+                            value={tenant?.businessName || ''}
+                            className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs text-slate-500 font-bold cursor-not-allowed"
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* Store & Business Information */}
-                <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm space-y-4">
+                {/* Store & Business Information (Store Admin Only) */}
+                {!isStaff && (
+                  <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm space-y-4">
                   <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                     <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center">
                       <Building2 className="w-4 h-4" />
@@ -389,7 +440,8 @@ export default function StoreProfile() {
                       </p>
                     </div>
                   </div>
-                </div>
+                  </div>
+                )}
 
                 {/* Change Password (Optional) */}
                 <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm space-y-3">
@@ -441,12 +493,12 @@ export default function StoreProfile() {
             ) : (
               /* ==================== VIEW MODE ==================== */
               <div className="space-y-4">
-                {/* Admin Profile Overview Card */}
-                <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm relative">
+                {/* Profile Overview Card */}
+                <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm relative space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3.5 min-w-0">
                       <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center font-black text-xl shadow-md shadow-emerald-500/25 shrink-0 overflow-hidden">
-                        {tenant?.logo ? (
+                        {!isStaff && tenant?.logo ? (
                           <img
                             src={tenant.logo}
                             alt={tenant.businessName}
@@ -457,28 +509,36 @@ export default function StoreProfile() {
                           />
                         ) : (
                           <span>
-                            {(tenant?.businessName || user?.name || 'S')
-                              .trim()
-                              .charAt(0)
-                              .toUpperCase()}
+                            {isStaff
+                              ? (user?.name || 'S').trim().charAt(0).toUpperCase()
+                              : (tenant?.businessName || user?.name || 'S')
+                                  .trim()
+                                  .charAt(0)
+                                  .toUpperCase()}
                           </span>
                         )}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h2 className="text-base font-black text-slate-900 truncate">
-                            {user?.name || 'Store Admin'}
+                            {user?.name || (isStaff ? 'Store Staff' : 'Store Admin')}
                           </h2>
                           <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                            {user?.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Store Admin'}
+                            {isStaff
+                              ? user?.designation || 'Cashier'
+                              : user?.role === 'SUPER_ADMIN'
+                              ? 'Super Admin'
+                              : 'Store Admin'}
                           </span>
                         </div>
                         <p className="text-xs text-slate-500 truncate mt-0.5 font-bold">
-                          {tenant?.businessName || 'Apex Mart Superstore'}
+                          {tenant?.businessName || 'My Store'}
                         </p>
-                        <p className="text-[10px] text-emerald-700 font-mono mt-0.5">
-                          @{tenant?.slug || 'apex-mart'}
-                        </p>
+                        {!isStaff && tenant?.slug && (
+                          <p className="text-[10px] text-emerald-700 font-mono mt-0.5">
+                            @{tenant.slug}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -491,99 +551,176 @@ export default function StoreProfile() {
                       <span>Edit</span>
                     </button>
                   </div>
+
+                  {isStaff && (
+                    <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-4 text-[11px] text-slate-500">
+                      <span className="flex items-center gap-1.5">
+                        <Mail className="w-3.5 h-3.5 text-slate-400" />
+                        <span className="font-medium text-slate-700">{user?.email}</span>
+                      </span>
+                      {user?.phone && (
+                        <span className="flex items-center gap-1.5 font-mono">
+                          <Phone className="w-3.5 h-3.5 text-slate-400" />
+                          <span className="font-bold text-slate-700">{user.phone}</span>
+                        </span>
+                      )}
+                      <span className="flex items-center gap-1.5">
+                        <Briefcase className="w-3.5 h-3.5 text-slate-400" />
+                        <span className="font-semibold text-indigo-600">
+                          {user?.designation || 'Cashier'}
+                        </span>
+                      </span>
+                    </div>
+                  )}
                 </div>
 
-                {/* Quick Store Links / STORE MANAGEMENT SHORTCUTS */}
-                <div className="bg-white rounded-3xl p-4 border border-slate-200/90 shadow-sm space-y-2">
-                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider px-1 pb-1">
-                    Store Management Shortcuts
-                  </h3>
+                {/* Quick Store Links */}
+                {isStaff ? (
+                  <div className="bg-white rounded-3xl p-4 border border-slate-200/90 shadow-sm space-y-2">
+                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider px-1 pb-1">
+                      Counter & Account Shortcuts
+                    </h3>
 
-                  {/* 1. Store Employees */}
-                  <Link
-                    to="/employees"
-                    className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
-                        <Users className="w-4 h-4" />
+                    <Link
+                      to="/billing"
+                      className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                          <Receipt className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">Quick POS Billing</p>
+                          <p className="text-[10px] text-slate-500">Create new customer bill & print receipt</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-xs font-bold text-slate-900">Store Employees (Cashiers)</p>
-                        <p className="text-[10px] text-slate-500">Manage cashier accounts & counter staff</p>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
-                  </Link>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </Link>
 
-                  {/* 2. Store Payment Modes & UPI */}
-                  <Link
-                    to="/payment-modes"
-                    className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
-                        <CreditCard className="w-4 h-4" />
+                    <Link
+                      to="/invoices"
+                      className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center shrink-0">
+                          <Receipt className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">My Past Bills & Invoices</p>
+                          <p className="text-[10px] text-slate-500">View & reprint bills created by you</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-xs font-bold text-slate-900">Store Payment Modes & UPI</p>
-                        <p className="text-[10px] text-slate-500">Configure Store UPI QR, Cash, Card & checkout modes</p>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
-                  </Link>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </Link>
 
-                  {/* 3. Receipt Header & Footer */}
-                  <Link
-                    to="/bill-settings"
-                    className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                        <Printer className="w-4 h-4" />
+                    <Link
+                      to="/help"
+                      className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                          <HelpCircle className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">Help & Support</p>
+                          <p className="text-[10px] text-slate-500">POS billing guides & assistance</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-xs font-bold text-slate-900">Receipt Header & Footer</p>
-                        <p className="text-[10px] text-slate-500">Customize thermal invoice branding & terms</p>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
-                  </Link>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="bg-white rounded-3xl p-4 border border-slate-200/90 shadow-sm space-y-2">
+                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider px-1 pb-1">
+                      Store Management Shortcuts
+                    </h3>
 
-                  {/* 4. Past Bills & Invoices */}
-                  <Link
-                    to="/invoices"
-                    className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center shrink-0">
-                        <Receipt className="w-4 h-4" />
+                    {/* 1. Store Employees */}
+                    <Link
+                      to="/employees"
+                      className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                          <Users className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">Store Employees (Cashiers)</p>
+                          <p className="text-[10px] text-slate-500">Manage cashier accounts & counter staff</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-xs font-bold text-slate-900">Past Bills & Invoices</p>
-                        <p className="text-[10px] text-slate-500">Sales records & PDF receipt downloads</p>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
-                  </Link>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </Link>
 
-                  {/* 5. Subscription & License */}
-                  <Link
-                    to="/subscription"
-                    className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                        <Sparkles className="w-4 h-4" />
+                    {/* 2. Store Payment Modes & UPI */}
+                    <Link
+                      to="/payment-modes"
+                      className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                          <CreditCard className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">Store Payment Modes & UPI</p>
+                          <p className="text-[10px] text-slate-500">Configure Store UPI QR, Cash, Card & checkout modes</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-xs font-bold text-slate-900">Store Subscription & License</p>
-                        <p className="text-[10px] text-slate-500">View active plan, quotas & renewals</p>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </Link>
+
+                    {/* 3. Receipt Header & Footer */}
+                    <Link
+                      to="/bill-settings"
+                      className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                          <Printer className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">Receipt Header & Footer</p>
+                          <p className="text-[10px] text-slate-500">Customize thermal invoice branding & terms</p>
+                        </div>
                       </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
-                  </Link>
-                </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </Link>
+
+                    {/* 4. Past Bills & Invoices */}
+                    <Link
+                      to="/invoices"
+                      className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center shrink-0">
+                          <Receipt className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">Past Bills & Invoices</p>
+                          <p className="text-[10px] text-slate-500">Sales records & PDF receipt downloads</p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </Link>
+
+                    {/* 5. Subscription & License */}
+                    <Link
+                      to="/subscription"
+                      className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                          <Sparkles className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">Store Subscription & License</p>
+                          <p className="text-[10px] text-slate-500">View active plan, quotas & renewals</p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </Link>
+                  </div>
+                )}
 
                 {/* Logout */}
                 <button
@@ -592,7 +729,7 @@ export default function StoreProfile() {
                   className="w-full py-3.5 bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-700 font-bold text-xs rounded-2xl border border-rose-200 flex items-center justify-center gap-2 transition-all shadow-xs"
                 >
                   <LogOut className="w-4 h-4" />
-                  <span>Log Out of Store</span>
+                  <span>{isStaff ? 'Log Out' : 'Log Out of Store'}</span>
                 </button>
               </div>
             )}

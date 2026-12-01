@@ -64,9 +64,9 @@ export default function AdminLogin() {
         {/* Form Card */}
         <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 shadow-2xl backdrop-blur-xl relative z-10 space-y-5 my-auto">
           <div>
-            <h2 className="text-base font-bold text-white">Merchant Login</h2>
+            <h2 className="text-base font-bold text-white">Store & Staff Login</h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Enter the credentials provided by your billing administrator
+              Sign in with your Store Admin or Cashier Staff credentials
             </p>
           </div>
 
@@ -80,7 +80,7 @@ export default function AdminLogin() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                Client Admin Email
+                Login Email
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />

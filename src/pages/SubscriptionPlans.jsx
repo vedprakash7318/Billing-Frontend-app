@@ -848,7 +848,11 @@ export default function SubscriptionPlans() {
                                               </div>
                                               <div className="flex items-start gap-2">
                                                 <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                                                <span className="leading-snug">Cashier Staff Logins (Multi-counter)</span>
+                                                <span className="leading-snug">
+                                                  {p.maxUsers > 0
+                                                    ? `Up to ${p.maxUsers} Cashier Staff Logins`
+                                                    : 'Unlimited Cashier Staff Logins (Multi-counter)'}
+                                                </span>
                                               </div>
                                             </div>
                                           </div>

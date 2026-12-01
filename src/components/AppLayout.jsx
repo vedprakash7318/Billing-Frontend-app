@@ -30,22 +30,24 @@ export default function AppLayout({
   const navigate = useNavigate();
 
   const user = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
+  const isStaff = user?.role === 'STAFF';
   const storeName = user?.tenant?.businessName || user?.name || 'My Store';
   const displayTitle = title || storeName;
   const storeLogo = logo || user?.tenant?.logo || null;
   const firstLetter = displayTitle.trim().charAt(0).toUpperCase() || 'S';
   const [logoError, setLogoError] = useState(false);
-  const roleName = user?.role === 'STAFF' ? (user?.designation || 'Cashier') : 'Store Admin';
+  const roleName = isStaff ? (user?.designation || 'Cashier') : 'Store Admin';
   const currentSub = user?.tenant?.currentSubscription;
   const planName = currentSub?.plan?.name || 'Active Plan';
 
-  // Live subscription data
+  // Live subscription data (Admin only)
   const [subData, setSubData] = useState(() => {
-    return user?.tenant?.currentSubscription || null;
+    return !isStaff ? (user?.tenant?.currentSubscription || null) : null;
   });
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    if (isStaff) return;
     api
       .get('/admin/subscription')
       .then((res) => {
@@ -54,7 +56,7 @@ export default function AppLayout({
         }
       })
       .catch(() => {});
-  }, [location.pathname]);
+  }, [location.pathname, isStaff]);
 
   // Subscription status badge calculation
   const getSubBadge = () => {
@@ -222,6 +224,14 @@ export default function AppLayout({
           <div className="flex items-center gap-2 shrink-0">
             {actionButton ? (
               actionButton
+            ) : isStaff ? (
+              <span
+                className="px-2.5 py-1 sm:px-3 sm:py-1 rounded-xl text-xs font-black border bg-emerald-50 text-emerald-700 border-emerald-200/90 flex items-center gap-1.5 shadow-2xs"
+                title={`${user?.name || 'Staff'} (${roleName})`}
+              >
+                <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-500" />
+                <span>{roleName}</span>
+              </span>
             ) : (
               <Link
                 to="/subscription"
@@ -235,8 +245,8 @@ export default function AppLayout({
           </div>
         </header>
 
-        {/* Expired Subscription Alert Banner */}
-        {isSubscriptionExpired && (
+        {/* Expired Subscription Alert Banner (Admin only) */}
+        {!isStaff && isSubscriptionExpired && (
           <div className="bg-gradient-to-r from-amber-600 via-rose-600 to-rose-700 text-white px-3.5 py-2 shadow-md z-30">
             <div className="flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-1.5 min-w-0">
