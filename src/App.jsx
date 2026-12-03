@@ -12,6 +12,7 @@ import Checkout from './pages/Checkout';
 import BillSettings from './pages/BillSettings';
 import Invoices from './pages/Invoices';
 import Employees from './pages/Employees';
+import EmployeeDetail from './pages/EmployeeDetail';
 import EmployeeForm from './pages/EmployeeForm';
 import PaymentModes from './pages/PaymentModes';
 import PublicReceipt from './pages/PublicReceipt';
@@ -113,6 +114,14 @@ export default function App() {
         element={
           <AdminOnlyRoute>
             <EmployeeForm />
+          </AdminOnlyRoute>
+        }
+      />
+      <Route
+        path="/employees/:id"
+        element={
+          <AdminOnlyRoute>
+            <EmployeeDetail />
           </AdminOnlyRoute>
         }
       />

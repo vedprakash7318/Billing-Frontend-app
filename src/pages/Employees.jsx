@@ -6,9 +6,8 @@ import {
   Plus,
   Search,
   Edit2,
-  Trash2,
+  Eye,
   Ban,
-  CheckCircle2,
   Phone,
   Mail,
   Briefcase,
@@ -69,24 +68,6 @@ export default function Employees() {
       fetchEmployees();
     } catch (err) {
       toastError(err.response?.data?.error || 'Failed to update status');
-    }
-  };
-
-  const handleDelete = async (emp) => {
-    const confirmed = await confirmDialog({
-      title: 'Remove Employee?',
-      text: `Are you sure you want to permanently remove "${emp.name}" (${emp.designation})?`,
-      confirmButtonText: 'Yes, Remove',
-      isDangerous: true,
-    });
-    if (!confirmed) return;
-
-    try {
-      await api.delete(`/admin/employees/${emp.id || emp._id}`);
-      toastSuccess('Employee removed successfully');
-      fetchEmployees();
-    } catch (err) {
-      toastError(err.response?.data?.error || 'Failed to remove employee');
     }
   };
 
@@ -219,73 +200,81 @@ export default function Employees() {
               return (
                 <div
                   key={empId}
-                  className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-3"
+                  className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-3 hover:border-emerald-200 transition-colors"
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
+                    <Link
+                      to={`/employees/${empId}`}
+                      className="flex items-center gap-3 min-w-0 flex-1 group"
+                    >
                       <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-700 flex items-center justify-center font-black text-sm shrink-0">
                         {emp.name?.charAt(0)?.toUpperCase() || 'E'}
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h4 className="font-bold text-xs text-slate-900 truncate">{emp.name}</h4>
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                              isSuspended
-                                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            }`}
-                          >
-                            {emp.status}
-                          </span>
-                        </div>
+                      <div className="min-w-0 flex-1">
+                        <h4 className="font-bold text-sm text-slate-900 group-hover:text-emerald-700 truncate transition-colors">
+                          {emp.name}
+                        </h4>
                         <p className="text-[11px] font-semibold text-indigo-600 flex items-center gap-1 mt-0.5">
-                          <Briefcase className="w-3 h-3" />
-                          <span>{emp.designation || 'Cashier'}</span>
+                          <Briefcase className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{emp.designation || 'Cashier'}</span>
                         </p>
                       </div>
-                    </div>
+                    </Link>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Link
-                        to={`/employees/${empId}/edit`}
-                        className="p-2 rounded-lg bg-slate-50 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 transition-colors"
-                        title="Edit Employee"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </Link>
-                      <button
-                        onClick={() => toggleStatus(emp)}
-                        className={`p-2 rounded-lg transition-colors ${
-                          isSuspended
-                            ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                            : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
-                        }`}
-                        title={isSuspended ? 'Activate' : 'Suspend'}
-                      >
-                        <Ban className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(emp)}
-                        className="p-2 rounded-lg bg-slate-50 hover:bg-rose-50 text-slate-500 hover:text-rose-600 transition-colors"
-                        title="Remove Employee"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    <span
+                      className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border shrink-0 ${
+                        isSuspended
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      }`}
+                    >
+                      {emp.status}
+                    </span>
                   </div>
 
-                  <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                     <span className="flex items-center gap-1 truncate">
-                      <Mail className="w-3 h-3 text-slate-400" />
-                      {emp.email}
+                      <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                      <span className="truncate">{emp.email}</span>
                     </span>
                     {emp.phone && (
-                      <span className="flex items-center gap-1">
-                        <Phone className="w-3 h-3 text-slate-400" />
+                      <span className="flex items-center gap-1 font-mono">
+                        <Phone className="w-3 h-3 text-slate-400 shrink-0" />
                         {emp.phone}
                       </span>
                     )}
+                  </div>
+
+                  <div className="pt-2.5 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleStatus(emp)}
+                      className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 transition-colors ${
+                        isSuspended
+                          ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/70'
+                          : 'bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200/70'
+                      }`}
+                      title={isSuspended ? 'Activate' : 'Suspend'}
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      <span>{isSuspended ? 'Activate' : 'Suspend'}</span>
+                    </button>
+                    <Link
+                      to={`/employees/${empId}/edit`}
+                      className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                      title="Edit Employee"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </Link>
+                    <Link
+                      to={`/employees/${empId}`}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-xs transition-all active:scale-95"
+                      title="View Full Profile & Actions"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>View</span>
+                    </Link>
                   </div>
                 </div>
               );
