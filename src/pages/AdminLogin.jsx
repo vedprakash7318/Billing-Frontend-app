@@ -13,35 +13,23 @@ import {
   Settings,
   Check,
   Code2,
-  X,
-  ShieldCheck,
 } from 'lucide-react';
 import api from '../services/api';
 import { toastSuccess } from '../utils/alerts';
-
-const REMEMBER_EMAIL_KEY = 'billing_remembered_email';
 
 export default function AdminLogin() {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [showForgotModal, setShowForgotModal] = useState(false);
 
-  // Restore remembered email & redirect if already authenticated
+  // Redirect if already authenticated
   useEffect(() => {
     const token = localStorage.getItem('client_admin_token');
     if (token) {
       navigate('/', { replace: true });
-      return;
-    }
-    const savedEmail = localStorage.getItem(REMEMBER_EMAIL_KEY);
-    if (savedEmail) {
-      setEmail(savedEmail);
-      setRememberMe(true);
     }
   }, [navigate]);
 
@@ -54,11 +42,6 @@ export default function AdminLogin() {
       const cleanEmail = email.trim();
       const res = await api.post('/auth/admin/login', { email: cleanEmail, password });
       if (res.data?.success) {
-        if (rememberMe && cleanEmail) {
-          localStorage.setItem(REMEMBER_EMAIL_KEY, cleanEmail);
-        } else {
-          localStorage.removeItem(REMEMBER_EMAIL_KEY);
-        }
         localStorage.setItem('client_admin_token', res.data.token);
         localStorage.setItem('client_admin_user', JSON.stringify(res.data.user));
         toastSuccess(`Welcome back, ${res.data.user.name || 'Store Admin'}!`);
@@ -287,32 +270,11 @@ export default function AdminLogin() {
                 </button>
               </div>
 
-              {/* Remember Me & Forgot Password */}
-              <div className="flex items-center justify-between pt-1 pb-1">
-                <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
-                  />
-                  <span className="text-xs font-semibold text-slate-700">Remember Me</span>
-                </label>
-
-                <button
-                  type="button"
-                  onClick={() => setShowForgotModal(true)}
-                  className="text-xs font-bold text-blue-600 hover:text-blue-700 hover:underline transition-colors"
-                >
-                  Forgot Password?
-                </button>
-              </div>
-
               {/* Primary CTA Button */}
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full h-12 px-5 bg-gradient-to-r from-[#0284c7] via-[#1d6ff2] to-[#0ea5e9] hover:from-[#0369a1] hover:via-[#1d4ed8] hover:to-[#0284c7] active:scale-[0.99] text-white font-bold text-sm rounded-2xl shadow-lg shadow-blue-600/30 inline-flex items-center justify-center gap-2.5 whitespace-nowrap transition-all disabled:opacity-60"
+                className="w-full h-12 px-5 mt-1 bg-gradient-to-r from-[#0284c7] via-[#1d6ff2] to-[#0ea5e9] hover:from-[#0369a1] hover:via-[#1d4ed8] hover:to-[#0284c7] active:scale-[0.99] text-white font-bold text-sm rounded-2xl shadow-lg shadow-blue-600/30 inline-flex items-center justify-center gap-2.5 whitespace-nowrap transition-all disabled:opacity-60"
               >
                 <LogIn className="w-4 h-4 shrink-0" />
                 <span>{loading ? 'Signing In...' : 'Login to My Store'}</span>
@@ -331,51 +293,6 @@ export default function AdminLogin() {
             </span>
           </p>
         </div>
-
-        {/* ==================== FORGOT PASSWORD HELPER MODAL ==================== */}
-        {showForgotModal && (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl border border-slate-100 space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-black text-slate-900">Password Recovery</h3>
-                    <p className="text-[11px] text-slate-500">Store Admin &amp; Staff Help</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowForgotModal(false)}
-                  className="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="space-y-2.5 text-xs text-slate-600 bg-slate-50 rounded-2xl p-3.5 border border-slate-100 leading-relaxed">
-                <p>
-                  <strong className="text-slate-800">Cashier / Staff:</strong> Apne Store Admin se{' '}
-                  <em>Employees &rarr; Edit</em> me naya password set karwayein.
-                </p>
-                <p>
-                  <strong className="text-slate-800">Store Admin:</strong> Password reset karne ke
-                  liye apne DigiCoders Super Admin support se contact karein.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowForgotModal(false)}
-                className="w-full h-11 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold inline-flex items-center justify-center transition-colors"
-              >
-                Got It
-              </button>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );
