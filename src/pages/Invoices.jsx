@@ -57,8 +57,9 @@ export default function Invoices() {
   };
 
   const getPublicBillUrl = (inv) => {
-    const code = inv?.shortCode || inv?.id || inv?._id;
-    return `${window.location.origin}/${code}`;
+    const shop = inv?.shopSlug || currentUser?.tenant?.slug || 'store';
+    if (!inv?.slug) return '';
+    return `${window.location.origin}/${shop}/${inv.slug}`;
   };
 
   const getShareMessage = (inv) => {
@@ -358,37 +359,39 @@ export default function Invoices() {
                 </div>
               </div>
 
-              {/* Public Short Link Bar */}
-              <div className="px-4 py-2 bg-emerald-50/70 border-t border-emerald-100 flex items-center justify-between gap-2 text-[10px] shrink-0">
-                <a
-                  href={getPublicBillUrl(selectedInvoice)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-mono font-bold text-emerald-800 underline truncate"
-                >
-                  {getPublicBillUrl(selectedInvoice)}
-                </a>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleCopyBillLink(selectedInvoice)}
-                    className="px-2 py-1 bg-white border border-emerald-200 rounded-lg font-bold text-emerald-700 hover:bg-emerald-100 inline-flex items-center gap-1"
-                    title="Copy Public Link"
+              {/* Public Unique Slug Link Bar */}
+              {selectedInvoice.slug && (
+                <div className="px-4 py-2 bg-emerald-50/70 border-t border-emerald-100 flex items-center justify-between gap-2 text-[10px] shrink-0">
+                  <a
+                    href={getPublicBillUrl(selectedInvoice)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-mono font-bold text-emerald-800 underline truncate"
                   >
-                    <Copy className="w-3 h-3" />
-                    <span>{copiedId === (selectedInvoice.id || selectedInvoice._id) ? 'Copied' : 'Copy'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleWhatsAppShare(selectedInvoice)}
-                    className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold inline-flex items-center gap-1"
-                    title="Share on WhatsApp"
-                  >
-                    <Share2 className="w-3 h-3" />
-                    <span>WhatsApp</span>
-                  </button>
+                    {getPublicBillUrl(selectedInvoice)}
+                  </a>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyBillLink(selectedInvoice)}
+                      className="px-2 py-1 bg-white border border-emerald-200 rounded-lg font-bold text-emerald-700 hover:bg-emerald-100 inline-flex items-center gap-1"
+                      title="Copy Public Link"
+                    >
+                      <Copy className="w-3 h-3" />
+                      <span>{copiedId === (selectedInvoice.id || selectedInvoice._id) ? 'Copied' : 'Copy'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleWhatsAppShare(selectedInvoice)}
+                      className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold inline-flex items-center gap-1"
+                      title="Share on WhatsApp"
+                    >
+                      <Share2 className="w-3 h-3" />
+                      <span>WhatsApp</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Clean Footer Buttons */}
               <div className="p-3 bg-slate-50 border-t border-slate-200 flex items-center gap-2 shrink-0">

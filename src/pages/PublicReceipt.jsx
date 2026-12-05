@@ -6,14 +6,19 @@ import { downloadInvoicePdf } from '../utils/pdfGenerator';
 import { printThermalReceipt } from '../utils/thermalPrint';
 
 export default function PublicReceipt() {
-  const { id } = useParams();
+  const { shopSlug, billSlug } = useParams();
   const [invoice, setInvoice] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (!shopSlug || !billSlug) {
+      setError('Invalid receipt link');
+      setLoading(false);
+      return;
+    }
     axios
-      .get(`/api/public/receipt/${id}`)
+      .get(`/api/public/receipt/${encodeURIComponent(shopSlug)}/${encodeURIComponent(billSlug)}`)
       .then((res) => {
         if (res.data?.success) {
           setInvoice(res.data.data);
@@ -25,7 +30,7 @@ export default function PublicReceipt() {
         setError(err.response?.data?.error || 'Invalid or expired receipt link');
       })
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [shopSlug, billSlug]);
 
   if (loading) {
     return (

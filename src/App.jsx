@@ -44,9 +44,31 @@ function AdminOnlyRoute({ children }) {
   return children;
 }
 
+const RESERVED_PREFIXES = new Set([
+  'login',
+  'billing',
+  'invoices',
+  'bill-settings',
+  'payment-modes',
+  'employees',
+  'products',
+  'categories',
+  'profile',
+  'subscription',
+  'help',
+  'receipt',
+  'api',
+]);
+
 function PublicBillRoute() {
-  const { id } = useParams();
-  if (id && (/^\d+$/.test(id) || /^[a-f0-9]{24}$/i.test(id))) {
+  const { shopSlug, billSlug } = useParams();
+  if (
+    shopSlug &&
+    billSlug &&
+    !RESERVED_PREFIXES.has(shopSlug.toLowerCase()) &&
+    /^[a-z0-9-]+$/i.test(shopSlug) &&
+    /^[a-z0-9]{6,20}$/i.test(billSlug)
+  ) {
     return <PublicReceipt />;
   }
   return <Navigate to="/" replace />;
@@ -58,7 +80,6 @@ export default function App() {
       <ScrollToTop />
       <Routes>
       <Route path="/login" element={<AdminLogin />} />
-      <Route path="/receipt/:id" element={<PublicReceipt />} />
 
       {/* Protected Mobile App Routes */}
       <Route
@@ -214,8 +235,8 @@ export default function App() {
         }
       />
 
-      {/* Public Short Bill URL (e.g. /101 or /<objectId>) & Fallback */}
-      <Route path="/:id" element={<PublicBillRoute />} />
+      {/* Public Dynamic Shop + Unique Bill Slug Route (e.g. /apex-mart/k8m4x9p2) & Fallback */}
+      <Route path="/:shopSlug/:billSlug" element={<PublicBillRoute />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </>
