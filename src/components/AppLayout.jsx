@@ -40,19 +40,39 @@ export default function AppLayout({
   const currentSub = user?.tenant?.currentSubscription;
   const planName = currentSub?.plan?.name || 'Active Plan';
 
-  // Live subscription data (Admin only)
+  // Live subscription data (Admin only, cached 60s in sessionStorage to keep route switches instant)
   const [subData, setSubData] = useState(() => {
-    return !isStaff ? (user?.tenant?.currentSubscription || null) : null;
+    if (isStaff) return null;
+    try {
+      const cached = JSON.parse(sessionStorage.getItem('admin_sub_badge_cache') || 'null');
+      if (cached?.data && Date.now() - cached.ts < 60000) {
+        return cached.data;
+      }
+    } catch {}
+    return user?.tenant?.currentSubscription || null;
   });
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     if (isStaff) return;
+    try {
+      const cached = JSON.parse(sessionStorage.getItem('admin_sub_badge_cache') || 'null');
+      const isFresh = cached?.data && Date.now() - cached.ts < 60000;
+      if (isFresh && location.pathname !== '/subscription') {
+        return;
+      }
+    } catch {}
     api
       .get('/admin/subscription')
       .then((res) => {
         if (res.data?.data?.subscription) {
           setSubData(res.data.data.subscription);
+          try {
+            sessionStorage.setItem(
+              'admin_sub_badge_cache',
+              JSON.stringify({ data: res.data.data.subscription, ts: Date.now() })
+            );
+          } catch {}
         }
       })
       .catch(() => {});

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import AppLayout from '../components/AppLayout';
 import {
@@ -42,10 +42,14 @@ export default function Employees() {
     }
   };
 
+  const firstLoadRef = useRef(true);
   useEffect(() => {
-    const timer = setTimeout(() => {
+    if (firstLoadRef.current) {
+      firstLoadRef.current = false;
       fetchEmployees();
-    }, 250);
+      return;
+    }
+    const timer = setTimeout(fetchEmployees, search.trim() ? 200 : 0);
     return () => clearTimeout(timer);
   }, [search]);
 

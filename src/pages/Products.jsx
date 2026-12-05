@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import AppLayout from '../components/AppLayout';
 import {
@@ -54,12 +54,16 @@ export default function Products() {
     }
   }, [pagination.page, pagination.limit, search, selectedCat]);
 
+  const firstLoadRef = useRef(true);
   useEffect(() => {
-    const timer = setTimeout(() => {
+    if (firstLoadRef.current) {
+      firstLoadRef.current = false;
       fetchProducts();
-    }, 250);
+      return;
+    }
+    const timer = setTimeout(fetchProducts, search.trim() ? 200 : 0);
     return () => clearTimeout(timer);
-  }, [fetchProducts]);
+  }, [fetchProducts, search]);
 
   const handleToggleBilling = async (prod) => {
     const currentActive = prod.isActive !== false;

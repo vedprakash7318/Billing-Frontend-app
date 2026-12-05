@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import AppLayout from '../components/AppLayout';
 import {
@@ -33,10 +33,14 @@ export default function Categories() {
     }
   };
 
+  const firstLoadRef = useRef(true);
   useEffect(() => {
-    const timer = setTimeout(() => {
+    if (firstLoadRef.current) {
+      firstLoadRef.current = false;
       fetchCategories();
-    }, 250);
+      return;
+    }
+    const timer = setTimeout(fetchCategories, search.trim() ? 200 : 0);
     return () => clearTimeout(timer);
   }, [search]);
 

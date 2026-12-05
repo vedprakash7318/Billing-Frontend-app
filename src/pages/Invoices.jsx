@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import AppLayout from '../components/AppLayout';
 import {
@@ -45,10 +45,14 @@ export default function Invoices() {
     }
   };
 
+  const firstLoadRef = useRef(true);
   useEffect(() => {
-    const timer = setTimeout(() => {
+    if (firstLoadRef.current) {
+      firstLoadRef.current = false;
       fetchInvoices();
-    }, 250);
+      return;
+    }
+    const timer = setTimeout(fetchInvoices, search.trim() ? 200 : 0);
     return () => clearTimeout(timer);
   }, [pagination.page, search]);
 
@@ -59,22 +63,21 @@ export default function Invoices() {
   const [showPhonePromptFor, setShowPhonePromptFor] = useState(''); // 'SMS' | 'WHATSAPP' | ''
   const [shareFeedback, setShareFeedback] = useState(null); // { type: 'success' | 'error', text: string }
 
-  useEffect(() => {
-    api
-      .get('/admin/stats')
-      .then((res) => {
-        if (res.data?.data?.quotas) {
-          setQuotas(res.data.data.quotas);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
   const openInvoicePreview = (inv) => {
     setSelectedInvoice(inv);
     setSharePhone(inv.customerPhone || '');
     setShowPhonePromptFor('');
     setShareFeedback(null);
+    if (!quotas) {
+      api
+        .get('/admin/stats')
+        .then((res) => {
+          if (res.data?.data?.quotas) {
+            setQuotas(res.data.data.quotas);
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   const handlePrint = () => {

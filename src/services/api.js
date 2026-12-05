@@ -20,6 +20,7 @@ export function getPublicWebOrigin() {
 
 const api = axios.create({
   baseURL: resolvedBaseUrl,
+  timeout: 25000,
 });
 
 api.interceptors.request.use((config) => {

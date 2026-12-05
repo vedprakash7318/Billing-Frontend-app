@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import AppLayout from '../components/AppLayout';
 import {
   MessageCircle,
@@ -106,12 +106,16 @@ export default function HelpSupport() {
     }
   }, [statusFilter, search]);
 
+  const firstLoadRef = useRef(true);
   useEffect(() => {
-    const timer = setTimeout(() => {
+    if (firstLoadRef.current) {
+      firstLoadRef.current = false;
       fetchTickets();
-    }, 200);
+      return;
+    }
+    const timer = setTimeout(fetchTickets, search.trim() ? 200 : 0);
     return () => clearTimeout(timer);
-  }, [fetchTickets]);
+  }, [fetchTickets, search]);
 
   const isOtherCategory =
     category.toLowerCase().includes('other') || category === '__CUSTOM__';
