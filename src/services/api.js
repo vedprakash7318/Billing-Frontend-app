@@ -1,7 +1,25 @@
 import axios from 'axios';
 
+export const HOSTED_BACKEND_URL = 'https://billing-backend-xhih.onrender.com/api';
+
+const envApiUrl = import.meta.env.VITE_API_URL;
+const resolvedBaseUrl =
+  envApiUrl && envApiUrl !== '/api'
+    ? envApiUrl
+    : import.meta.env.PROD
+      ? HOSTED_BACKEND_URL
+      : envApiUrl || '/api';
+
+export function getPublicWebOrigin() {
+  const configured = import.meta.env.VITE_PUBLIC_WEB_URL;
+  if (configured && configured.trim()) {
+    return configured.trim().replace(/\/$/, '');
+  }
+  return window.location.origin;
+}
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: resolvedBaseUrl,
 });
 
 api.interceptors.request.use((config) => {

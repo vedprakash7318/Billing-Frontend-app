@@ -1,0 +1,15 @@
+{
+  "appId": "com.digicoders.billingapp",
+  "appName": "Billing App",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": [
+      "billing-backend-xhih.onrender.com",
+      "*.razorpay.com"
+    ]
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

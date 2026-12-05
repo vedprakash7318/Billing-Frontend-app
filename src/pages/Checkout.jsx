@@ -29,7 +29,7 @@ import {
   Wallet,
   Download,
 } from 'lucide-react';
-import api from '../services/api';
+import api, { getPublicWebOrigin } from '../services/api';
 import { toastSuccess, toastError } from '../utils/alerts';
 import { downloadInvoicePdf } from '../utils/pdfGenerator';
 import { printThermalReceipt } from '../utils/thermalPrint';
@@ -175,7 +175,7 @@ export default function Checkout() {
         paymentMode,
         paymentStatus: 'PAID',
         deliveryMethod,
-        clientOrigin: window.location.origin,
+        clientOrigin: getPublicWebOrigin(),
         notes: notes.trim(),
       };
 
@@ -233,7 +233,7 @@ export default function Checkout() {
       const res = await api.post(`/admin/invoices/${invId}/send-receipt`, {
         method,
         phone: targetPhone,
-        clientOrigin: window.location.origin,
+        clientOrigin: getPublicWebOrigin(),
       });
       if (res.data?.success) {
         setModalShareFeedback({

@@ -14,7 +14,7 @@ import {
   MessageCircle,
   Send,
 } from 'lucide-react';
-import api from '../services/api';
+import api, { getPublicWebOrigin } from '../services/api';
 import { downloadInvoicePdf } from '../utils/pdfGenerator';
 import { printThermalReceipt } from '../utils/thermalPrint';
 import { InvoicesSkeleton } from '../components/Skeletons';
@@ -84,7 +84,7 @@ export default function Invoices() {
   const getPublicBillUrl = (inv) => {
     const shop = inv?.shopSlug || currentUser?.tenant?.slug || 'store';
     if (!inv?.slug) return '';
-    return `${window.location.origin}/${shop}/${inv.slug}`;
+    return `${getPublicWebOrigin()}/${shop}/${inv.slug}`;
   };
 
   const handleCopyBillLink = (inv) => {
@@ -113,7 +113,7 @@ export default function Invoices() {
       const res = await api.post(`/admin/invoices/${invId}/send-receipt`, {
         method,
         phone: targetPhone,
-        clientOrigin: window.location.origin,
+        clientOrigin: getPublicWebOrigin(),
       });
 
       if (res.data?.success) {

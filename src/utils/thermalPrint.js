@@ -53,9 +53,13 @@ export function printThermalReceipt(elementIdOrClass = 'print-receipt-area') {
   // Allow browser layout to settle before opening the system/Bluetooth print dialog
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
-      window.print();
+      if (window.AndroidPrintBridge && typeof window.AndroidPrintBridge.print === 'function') {
+        window.AndroidPrintBridge.print();
+      } else {
+        window.print();
+      }
       // Fallback cleanup for mobile WebViews that do not reliably fire afterprint
-      setTimeout(cleanup, 3000);
+      setTimeout(cleanup, 4000);
     });
   });
 }
