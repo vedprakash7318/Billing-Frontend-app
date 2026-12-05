@@ -9,9 +9,12 @@ import {
   Plus,
   Download,
   User,
+  Copy,
+  Share2,
 } from 'lucide-react';
 import api from '../services/api';
 import { downloadInvoicePdf } from '../utils/pdfGenerator';
+import { printThermalReceipt } from '../utils/thermalPrint';
 import { InvoicesSkeleton } from '../components/Skeletons';
 
 export default function Invoices() {
@@ -47,8 +50,36 @@ export default function Invoices() {
     return () => clearTimeout(timer);
   }, [pagination.page, search]);
 
+  const [copiedId, setCopiedId] = useState(null);
+
   const handlePrint = () => {
-    window.print();
+    printThermalReceipt('invoice-printable-receipt');
+  };
+
+  const getPublicBillUrl = (inv) => {
+    const code = inv?.shortCode || inv?.id || inv?._id;
+    return `${window.location.origin}/${code}`;
+  };
+
+  const getShareMessage = (inv) => {
+    const storeName = inv?.billSnapshot?.businessName || currentUser?.tenant?.businessName || 'Store';
+    return `Download your bill from ${storeName} click here: ${getPublicBillUrl(inv)} Powered by DigiCoders`;
+  };
+
+  const handleCopyBillLink = (inv) => {
+    navigator.clipboard?.writeText(getPublicBillUrl(inv));
+    setCopiedId(inv.id || inv._id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleWhatsAppShare = (inv) => {
+    const msg = encodeURIComponent(getShareMessage(inv));
+    const cleanPhone = (inv.customerPhone || '').replace(/[^0-9]/g, '');
+    const phoneWithCountry = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+    const url = phoneWithCountry
+      ? `https://wa.me/${phoneWithCountry}?text=${msg}`
+      : `https://wa.me/?text=${msg}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -327,6 +358,38 @@ export default function Invoices() {
                 </div>
               </div>
 
+              {/* Public Short Link Bar */}
+              <div className="px-4 py-2 bg-emerald-50/70 border-t border-emerald-100 flex items-center justify-between gap-2 text-[10px] shrink-0">
+                <a
+                  href={getPublicBillUrl(selectedInvoice)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-mono font-bold text-emerald-800 underline truncate"
+                >
+                  {getPublicBillUrl(selectedInvoice)}
+                </a>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyBillLink(selectedInvoice)}
+                    className="px-2 py-1 bg-white border border-emerald-200 rounded-lg font-bold text-emerald-700 hover:bg-emerald-100 inline-flex items-center gap-1"
+                    title="Copy Public Link"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>{copiedId === (selectedInvoice.id || selectedInvoice._id) ? 'Copied' : 'Copy'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleWhatsAppShare(selectedInvoice)}
+                    className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold inline-flex items-center gap-1"
+                    title="Share on WhatsApp"
+                  >
+                    <Share2 className="w-3 h-3" />
+                    <span>WhatsApp</span>
+                  </button>
+                </div>
+              </div>
+
               {/* Clean Footer Buttons */}
               <div className="p-3 bg-slate-50 border-t border-slate-200 flex items-center gap-2 shrink-0">
                 <button
@@ -357,36 +420,6 @@ export default function Invoices() {
           </div>
         )}
       </div>
-
-      <style>{`
-        @media print {
-          @page {
-            size: auto;
-            margin: 4mm;
-          }
-          body * {
-            visibility: hidden !important;
-          }
-          .print-receipt-area, .print-receipt-area * {
-            visibility: visible !important;
-          }
-          .print-receipt-area {
-            position: absolute !important;
-            left: 0 !important;
-            right: 0 !important;
-            top: 0 !important;
-            width: 78mm !important;
-            max-width: 78mm !important;
-            margin: 0 auto !important;
-            padding: 4px !important;
-            font-size: 11px !important;
-            background: #ffffff !important;
-            color: #000000 !important;
-            border: none !important;
-            box-shadow: none !important;
-          }
-        }
-      `}</style>
     </AppLayout>
   );
 }

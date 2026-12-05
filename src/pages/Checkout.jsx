@@ -32,6 +32,7 @@ import {
 import api from '../services/api';
 import { toastSuccess, toastError } from '../utils/alerts';
 import { downloadInvoicePdf } from '../utils/pdfGenerator';
+import { printThermalReceipt } from '../utils/thermalPrint';
 
 const ICON_MAP = {
   Banknote,
@@ -214,10 +215,10 @@ export default function Checkout() {
           window.open(inv.whatsappUrl, '_blank', 'noopener,noreferrer');
         }
 
-        // If Print, trigger window.print() automatically after modal renders
+        // If Print, trigger clean thermal printer layout automatically after modal renders
         if (deliveryMethod === 'PRINT') {
           setTimeout(() => {
-            window.print();
+            printThermalReceipt('checkout-printable-receipt');
           }, 400);
         }
 
@@ -689,7 +690,9 @@ export default function Checkout() {
               {quotas && quotas.isSmsGloballyEnabled !== false && quotas.smsBalance <= 0 && (
                 <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-[11px] text-rose-800 flex items-center justify-between">
                   <span>⚠️ Store SMS quota is 0.</span>
-                  <Link to="/subscription#booster-packs" className="font-bold underline text-indigo-700">Recharge Pack</Link>
+                  {!isStaff && (
+                    <Link to="/subscription#booster-packs" className="font-bold underline text-indigo-700">Recharge Pack</Link>
+                  )}
                 </div>
               )}
               <button
@@ -714,7 +717,9 @@ export default function Checkout() {
               {quotas && quotas.isWhatsAppGloballyEnabled !== false && quotas.whatsAppBalance <= 0 && (
                 <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-[11px] text-rose-800 flex items-center justify-between">
                   <span>⚠️ Store WhatsApp quota is 0.</span>
-                  <Link to="/subscription#booster-packs" className="font-bold underline text-emerald-700">Recharge Pack</Link>
+                  {!isStaff && (
+                    <Link to="/subscription#booster-packs" className="font-bold underline text-emerald-700">Recharge Pack</Link>
+                  )}
                 </div>
               )}
               <button
@@ -935,7 +940,7 @@ export default function Checkout() {
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => printThermalReceipt('checkout-printable-receipt')}
                 className="flex-1 py-2.5 bg-slate-950 hover:bg-slate-900 active:scale-95 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-all"
               >
                 <Printer className="w-4 h-4" />
@@ -952,37 +957,6 @@ export default function Checkout() {
           </div>
         </div>
       )}
-
-      {/* Clean Thermal Paper Print Media Query */}
-      <style>{`
-        @media print {
-          @page {
-            size: auto;
-            margin: 4mm;
-          }
-          body * {
-            visibility: hidden !important;
-          }
-          .print-receipt-area, .print-receipt-area * {
-            visibility: visible !important;
-          }
-          .print-receipt-area {
-            position: absolute !important;
-            left: 0 !important;
-            right: 0 !important;
-            top: 0 !important;
-            width: 78mm !important;
-            max-width: 78mm !important;
-            margin: 0 auto !important;
-            padding: 4px !important;
-            font-size: 11px !important;
-            background: #ffffff !important;
-            color: #000000 !important;
-            border: none !important;
-            box-shadow: none !important;
-          }
-        }
-      `}</style>
     </AppLayout>
   );
 }

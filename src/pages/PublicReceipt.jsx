@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
-import { Printer, CheckCircle2, AlertCircle, Store } from 'lucide-react';
+import { Printer, CheckCircle2, AlertCircle, Download } from 'lucide-react';
+import { downloadInvoicePdf } from '../utils/pdfGenerator';
+import { printThermalReceipt } from '../utils/thermalPrint';
 
 export default function PublicReceipt() {
   const { id } = useParams();
@@ -59,23 +61,37 @@ export default function PublicReceipt() {
   return (
     <div className="min-h-screen bg-slate-200/70 py-6 px-4 flex flex-col items-center">
       {/* Top Action Bar (hidden on print) */}
-      <div className="w-full max-w-sm mb-4 flex items-center justify-between print:hidden">
-        <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-200">
-          <CheckCircle2 className="w-4 h-4" />
-          <span>Verified Digital Bill</span>
+      <div className="w-full max-w-sm mb-4 flex items-center justify-between gap-2 print:hidden">
+        <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-full border border-emerald-200 shrink-0">
+          <CheckCircle2 className="w-3.5 h-3.5" />
+          <span>Verified Bill</span>
         </div>
 
-        <button
-          onClick={() => window.print()}
-          className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md"
-        >
-          <Printer className="w-3.5 h-3.5" />
-          <span>Print / Save PDF</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => downloadInvoicePdf(invoice, 'public-printable-receipt')}
+            className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md transition-all"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Download</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => printThermalReceipt('public-printable-receipt')}
+            className="px-3 py-2 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md transition-all"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Print</span>
+          </button>
+        </div>
       </div>
 
       {/* Receipt Paper */}
-      <div className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-xl border border-slate-200 font-mono text-[11px] text-slate-900 space-y-3 print:shadow-none print:border-none print:p-2">
+      <div
+        id="public-printable-receipt"
+        className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-xl border border-slate-200 font-mono text-[11px] text-slate-900 space-y-3 print-receipt-area"
+      >
         {/* HEADER */}
         <div className="text-center space-y-1 pb-3 border-b border-dashed border-slate-400">
           <p className="font-extrabold text-xs uppercase tracking-wide">
@@ -175,6 +191,9 @@ export default function PublicReceipt() {
               </p>
             </div>
           )}
+          <p className="text-[9px] text-slate-400 pt-2 border-t border-dotted border-slate-200">
+            Powered by DigiCoders
+          </p>
         </div>
       </div>
     </div>

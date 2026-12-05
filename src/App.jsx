@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 import AdminLogin from './pages/AdminLogin';
 import Dashboard from './pages/Dashboard';
 import Products from './pages/Products';
@@ -42,6 +42,14 @@ function AdminOnlyRoute({ children }) {
     return <Navigate to="/" replace />;
   }
   return children;
+}
+
+function PublicBillRoute() {
+  const { id } = useParams();
+  if (id && (/^\d+$/.test(id) || /^[a-f0-9]{24}$/i.test(id))) {
+    return <PublicReceipt />;
+  }
+  return <Navigate to="/" replace />;
 }
 
 export default function App() {
@@ -206,7 +214,8 @@ export default function App() {
         }
       />
 
-      {/* Fallback */}
+      {/* Public Short Bill URL (e.g. /101 or /<objectId>) & Fallback */}
+      <Route path="/:id" element={<PublicBillRoute />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </>

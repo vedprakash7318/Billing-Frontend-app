@@ -183,3 +183,62 @@
   background-size: 200% 100%;
   animation: shimmerWave 1.4s ease-in-out infinite;
 }
+
+/* ========================================================================= */
+/* Bluetooth Thermal Printer (58mm / 80mm) Clean Receipt Print Layout        */
+/* ========================================================================= */
+#thermal-print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 2mm;
+  }
+
+  html,
+  body {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.printing-thermal-receipt > #root {
+    display: none !important;
+  }
+
+  #thermal-print-root {
+    display: block !important;
+    width: 100% !important;
+    max-width: 76mm !important;
+    margin: 0 auto !important;
+    padding: 2mm 1mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  #thermal-print-root * {
+    color: #000000 !important;
+    border-color: #000000 !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+  }
+
+  #thermal-print-root .bg-slate-100,
+  #thermal-print-root .bg-slate-50 {
+    background: transparent !important;
+  }
+}
