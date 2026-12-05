@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 import AdminLogin from './pages/AdminLogin';
 import Dashboard from './pages/Dashboard';
 import Products from './pages/Products';
+import ProductDetail from './pages/ProductDetail';
 import ProductForm from './pages/ProductForm';
 import Categories from './pages/Categories';
 import CategoryForm from './pages/CategoryForm';
@@ -175,6 +176,14 @@ export default function App() {
         element={
           <ProtectedRoute>
             <ProductForm />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/products/:id"
+        element={
+          <ProtectedRoute>
+            <ProductDetail />
           </ProtectedRoute>
         }
       />
