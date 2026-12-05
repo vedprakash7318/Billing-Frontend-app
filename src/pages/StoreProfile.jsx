@@ -719,6 +719,23 @@ export default function StoreProfile() {
                       </div>
                       <ChevronRight className="w-4 h-4 text-slate-400" />
                     </Link>
+
+                    {/* 6. Help & Support Tickets */}
+                    <Link
+                      to="/help"
+                      className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                          <HelpCircle className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">Help & Support Tickets</p>
+                          <p className="text-[10px] text-slate-500">Raise support token & view resolution notes</p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </Link>
                   </div>
                 )}
 

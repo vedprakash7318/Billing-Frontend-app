@@ -211,12 +211,12 @@ export default function Dashboard() {
 
             {/* Card 2: Yesterday's My Sales */}
             <div className="bg-white rounded-2xl p-3 sm:p-3.5 border border-slate-200/80 shadow-xs">
-              <div className="flex items-center justify-between">
+              <div className="flex items-start justify-between gap-1.5">
                 <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
                   Yesterday's Sales
                 </span>
-                <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.2 rounded">
-                  Previous
+                <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">
+                  Prev
                 </span>
               </div>
               <div className="mt-1.5">
@@ -314,7 +314,7 @@ export default function Dashboard() {
                             ((staffStats.today?.sales ?? 0) + (staffStats.yesterday?.sales ?? 0))) *
                             100
                         )
-                      : 50
+                      : 0
                   }%`,
                 }}
               />
@@ -328,14 +328,16 @@ export default function Dashboard() {
                             ((staffStats.today?.sales ?? 0) + (staffStats.yesterday?.sales ?? 0))) *
                             100
                         )
-                      : 50
+                      : 0
                   }%`,
                 }}
               />
             </div>
 
             <p className="text-[11px] font-semibold text-slate-500">
-              {(staffStats.comparison?.salesDifference ?? 0) > 0
+              {(staffStats.today?.sales ?? 0) === 0 && (staffStats.yesterday?.sales ?? 0) === 0
+                ? 'No sales recorded today or yesterday yet.'
+                : (staffStats.comparison?.salesDifference ?? 0) > 0
                 ? `Great job! You are ₹${(staffStats.comparison?.salesDifference ?? 0).toLocaleString('en-IN')} ahead of yesterday.`
                 : (staffStats.comparison?.salesDifference ?? 0) < 0
                 ? `You are ₹${Math.abs(staffStats.comparison?.salesDifference ?? 0).toLocaleString('en-IN')} behind yesterday's total.`
@@ -752,7 +754,7 @@ export default function Dashboard() {
                 style={{
                   width: `${(periodStats.day.revenue + periodStats.day.prevRevenue) > 0
                       ? Math.round((periodStats.day.revenue / (periodStats.day.revenue + periodStats.day.prevRevenue)) * 100)
-                      : 50
+                      : 0
                     }%`,
                 }}
               />
@@ -761,7 +763,7 @@ export default function Dashboard() {
                 style={{
                   width: `${(periodStats.day.revenue + periodStats.day.prevRevenue) > 0
                       ? Math.round((periodStats.day.prevRevenue / (periodStats.day.revenue + periodStats.day.prevRevenue)) * 100)
-                      : 50
+                      : 0
                     }%`,
                 }}
               />
