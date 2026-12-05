@@ -472,21 +472,21 @@ export default function StoreProfile() {
                 </div>
 
                 {/* Submit Actions */}
-                <div className="flex items-center gap-2 pt-2">
+                <div className="flex items-center gap-3 pt-2">
                   <button
                     type="button"
                     onClick={() => setIsEditingProfile(false)}
-                    className="w-1/3 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-2xl transition-all"
+                    className="h-11 px-5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-2xl inline-flex items-center justify-center whitespace-nowrap shrink-0 transition-all"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs rounded-2xl shadow-md shadow-emerald-600/25 flex items-center justify-center gap-1.5 transition-all"
+                    className="flex-1 h-11 px-5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs rounded-2xl shadow-md shadow-emerald-600/25 inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all"
                   >
-                    <Save className="w-4 h-4" />
-                    <span>{saving ? 'Saving...' : 'Save Profile Changes'}</span>
+                    <Save className="w-4 h-4 shrink-0" />
+                    <span>{saving ? 'Saving...' : 'Save Changes'}</span>
                   </button>
                 </div>
               </form>

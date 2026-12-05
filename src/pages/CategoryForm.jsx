@@ -142,19 +142,19 @@ export default function CategoryForm() {
               />
             </div>
 
-            <div className="pt-2 flex items-center gap-2">
+            <div className="pt-2 flex items-center gap-3">
               <Link
                 to="/categories"
-                className="flex-1 py-3 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 text-center hover:bg-slate-50"
+                className="h-11 px-5 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 inline-flex items-center justify-center hover:bg-slate-50 whitespace-nowrap shrink-0 transition-colors"
               >
                 Cancel
               </Link>
               <button
                 type="submit"
                 disabled={saving}
-                className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20 disabled:opacity-50"
+                className="flex-1 h-11 px-5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 disabled:opacity-50 whitespace-nowrap transition-all"
               >
-                <Save className="w-4 h-4" />
+                <Save className="w-4 h-4 shrink-0" />
                 <span>{saving ? 'Saving...' : isEditing ? 'Update Category' : 'Save Category'}</span>
               </button>
             </div>

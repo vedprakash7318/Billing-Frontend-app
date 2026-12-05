@@ -922,23 +922,23 @@ export default function Checkout() {
               <button
                 type="button"
                 onClick={() => downloadInvoicePdf(printedInvoice, 'checkout-printable-receipt')}
-                className="flex-1 py-2.5 bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 border border-indigo-200/80 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-all"
+                className="flex-1 h-10 px-3 bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 border border-indigo-200/80 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 shadow-xs whitespace-nowrap transition-all"
               >
-                <Download className="w-3.5 h-3.5" />
+                <Download className="w-3.5 h-3.5 shrink-0" />
                 <span>PDF</span>
               </button>
               <button
                 type="button"
                 onClick={() => printThermalReceipt('checkout-printable-receipt')}
-                className="flex-1 py-2.5 bg-slate-950 hover:bg-slate-900 active:scale-95 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-all"
+                className="flex-1 h-10 px-3 bg-slate-950 hover:bg-slate-900 active:scale-95 text-white rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 shadow-xs whitespace-nowrap transition-all"
               >
-                <Printer className="w-4 h-4" />
+                <Printer className="w-4 h-4 shrink-0" />
                 <span>Print</span>
               </button>
               <button
                 type="button"
                 onClick={handleDoneAndNew}
-                className="px-3 py-2.5 border border-slate-200 hover:bg-slate-100 rounded-xl text-xs font-bold text-slate-700 transition-all shrink-0"
+                className="h-10 px-4 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl text-xs font-bold text-slate-700 inline-flex items-center justify-center whitespace-nowrap transition-all shrink-0"
               >
                 New Bill
               </button>

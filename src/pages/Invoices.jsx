@@ -494,24 +494,24 @@ export default function Invoices() {
                 <button
                   type="button"
                   onClick={() => setSelectedInvoice(null)}
-                  className="px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-100 active:scale-95 text-slate-700 text-xs font-bold rounded-xl transition-all"
+                  className="h-10 px-4 bg-white border border-slate-200 hover:bg-slate-100 active:scale-95 text-slate-700 text-xs font-bold rounded-xl inline-flex items-center justify-center whitespace-nowrap shrink-0 transition-all"
                 >
                   Close
                 </button>
                 <button
                   type="button"
                   onClick={() => downloadInvoicePdf(selectedInvoice, 'invoice-printable-receipt')}
-                  className="flex-1 py-2.5 bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 border border-indigo-200/80 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-all"
+                  className="flex-1 h-10 px-3 bg-indigo-50 hover:bg-indigo-100 active:scale-95 text-indigo-700 border border-indigo-200/80 text-xs font-bold rounded-xl inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all"
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  <Download className="w-3.5 h-3.5 shrink-0" />
                   <span>PDF</span>
                 </button>
                 <button
                   type="button"
                   onClick={handlePrint}
-                  className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/25 transition-all"
+                  className="flex-1 h-10 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold rounded-xl inline-flex items-center justify-center gap-2 shadow-md shadow-emerald-600/25 whitespace-nowrap transition-all"
                 >
-                  <Printer className="w-3.5 h-3.5" />
+                  <Printer className="w-3.5 h-3.5 shrink-0" />
                   <span>Print Bill</span>
                 </button>
               </div>

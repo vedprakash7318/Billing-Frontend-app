@@ -14,21 +14,20 @@ import {
   Clock,
   AlertCircle,
   Search,
-  MessageSquareText,
   ShieldCheck,
 } from 'lucide-react';
 import api from '../services/api';
 import { SkeletonBox } from '../components/Skeletons';
 
-const CATEGORY_OPTIONS = [
-  { value: 'BILLING_POS', label: 'Billing & POS' },
-  { value: 'PRINTER_HARDWARE', label: 'Thermal Printer / Bluetooth' },
-  { value: 'SUBSCRIPTION_PAYMENT', label: 'Subscription & Payment', adminOnly: true },
-  { value: 'SMS_WHATSAPP', label: 'SMS & WhatsApp Receipts', adminOnly: true },
-  { value: 'ACCOUNT_ACCESS', label: 'Login & Account Access' },
-  { value: 'BUG_ISSUE', label: 'App Bug / Error' },
-  { value: 'OTHER', label: 'Other Issue' },
-];
+const LEGACY_CATEGORY_LABELS = {
+  BILLING_POS: 'Billing & POS',
+  PRINTER_HARDWARE: 'Thermal Printer / Bluetooth',
+  SUBSCRIPTION_PAYMENT: 'Subscription & Payment',
+  SMS_WHATSAPP: 'SMS & WhatsApp Receipts',
+  ACCOUNT_ACCESS: 'Login & Account Access',
+  BUG_ISSUE: 'App Bug / Error',
+  OTHER: 'Other Issue',
+};
 
 const PRIORITY_OPTIONS = [
   { value: 'LOW', label: 'Low' },
@@ -51,8 +50,8 @@ const PRIORITY_BADGE = {
   URGENT: 'bg-rose-100 text-rose-700',
 };
 
-function getCategoryLabel(val) {
-  return CATEGORY_OPTIONS.find((c) => c.value === val)?.label || 'Other';
+function formatCategoryLabel(val) {
+  return LEGACY_CATEGORY_LABELS[val] || val || 'Other Issue';
 }
 
 export default function HelpSupport() {
@@ -66,15 +65,42 @@ export default function HelpSupport() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
 
+  // Dynamic problem categories from Super Admin
+  const [dynamicCategories, setDynamicCategories] = useState([]);
+  const [category, setCategory] = useState('');
+  const [customCategory, setCustomCategory] = useState('');
+
   // New Ticket Form
-  const [category, setCategory] = useState('BILLING_POS');
   const [priority, setPriority] = useState('MEDIUM');
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formMsg, setFormMsg] = useState(null); // { type: 'success' | 'error', text: string }
 
-  const visibleCategories = CATEGORY_OPTIONS.filter((c) => !isStaff || !c.adminOnly);
+  const fetchCategories = useCallback(async () => {
+    try {
+      const res = await api.get('/admin/tickets/categories');
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        const list = res.data.data;
+        setDynamicCategories(list);
+        if (list.length > 0) {
+          setCategory((prev) => prev || list[0].label);
+        } else {
+          setCategory('Other Issue');
+        }
+      }
+    } catch {
+      setDynamicCategories([
+        { id: 'default-1', label: 'Billing & POS' },
+        { id: 'default-2', label: 'Other Issue' },
+      ]);
+      setCategory((prev) => prev || 'Billing & POS');
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
 
   const fetchTickets = useCallback(async () => {
     setLoading(true);
@@ -102,6 +128,9 @@ export default function HelpSupport() {
     return () => clearTimeout(timer);
   }, [fetchTickets]);
 
+  const isOtherCategory =
+    category.toLowerCase().includes('other') || category === '__CUSTOM__';
+
   const handleCreateTicket = async (e) => {
     e.preventDefault();
     setFormMsg(null);
@@ -115,10 +144,17 @@ export default function HelpSupport() {
       return;
     }
 
+    const finalCategory =
+      isOtherCategory && customCategory.trim()
+        ? customCategory.trim()
+        : category === '__CUSTOM__'
+        ? 'Other Issue'
+        : category || 'Other Issue';
+
     setSubmitting(true);
     try {
       const res = await api.post('/admin/tickets', {
-        category,
+        category: finalCategory,
         priority,
         subject: subject.trim(),
         description: description.trim(),
@@ -130,6 +166,7 @@ export default function HelpSupport() {
         });
         setSubject('');
         setDescription('');
+        setCustomCategory('');
         setPriority('MEDIUM');
         setActiveTab('tickets');
         fetchTickets();
@@ -157,9 +194,9 @@ export default function HelpSupport() {
               setFormMsg(null);
               setActiveTab('new');
             }}
-            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm"
+            className="h-9 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-sm whitespace-nowrap shrink-0"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 shrink-0" />
             <span>New Token</span>
           </button>
         ) : null
@@ -168,33 +205,31 @@ export default function HelpSupport() {
       <div className="max-w-2xl mx-auto space-y-4 pb-12">
         {/* Top Banner */}
         <div className="bg-gradient-to-br from-indigo-900 via-slate-900 to-slate-950 text-white rounded-3xl p-5 shadow-xl relative overflow-hidden border border-slate-800">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
-                <Headphones className="w-6 h-6" />
-              </div>
-              <div className="min-w-0">
-                <h2 className="text-base font-black text-white">Support Desk & Tokens</h2>
-                <p className="text-xs text-indigo-200/90 mt-0.5 truncate">
-                  {storeName} • Raise a token & track resolutions
-                </p>
-              </div>
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
+              <Headphones className="w-6 h-6" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base font-black text-white">Support Desk & Tokens</h2>
+              <p className="text-xs text-indigo-200/90 mt-0.5 truncate">
+                {storeName} • Raise a token & track resolutions
+              </p>
             </div>
           </div>
         </div>
 
         {/* Navigation Pills */}
-        <div className="bg-white rounded-2xl p-1.5 border border-slate-200/80 shadow-xs grid grid-cols-3 gap-1 text-xs font-bold">
+        <div className="bg-white rounded-2xl p-1.5 border border-slate-200/80 shadow-xs grid grid-cols-3 gap-1.5 text-xs font-bold">
           <button
             type="button"
             onClick={() => setActiveTab('tickets')}
-            className={`py-2 px-2 rounded-xl flex items-center justify-center gap-1.5 transition-all ${
+            className={`h-10 px-2 rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               activeTab === 'tickets'
                 ? 'bg-slate-900 text-white font-black shadow-xs'
                 : 'text-slate-600 hover:bg-slate-50'
             }`}
           >
-            <Ticket className="w-3.5 h-3.5" />
+            <Ticket className="w-3.5 h-3.5 shrink-0" />
             <span>My Tickets</span>
           </button>
           <button
@@ -203,25 +238,25 @@ export default function HelpSupport() {
               setFormMsg(null);
               setActiveTab('new');
             }}
-            className={`py-2 px-2 rounded-xl flex items-center justify-center gap-1.5 transition-all ${
+            className={`h-10 px-2 rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               activeTab === 'new'
                 ? 'bg-emerald-600 text-white font-black shadow-xs'
                 : 'text-slate-600 hover:bg-slate-50'
             }`}
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 shrink-0" />
             <span>Raise Token</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('contact')}
-            className={`py-2 px-2 rounded-xl flex items-center justify-center gap-1.5 transition-all ${
+            className={`h-10 px-2 rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               activeTab === 'contact'
                 ? 'bg-slate-900 text-white font-black shadow-xs'
                 : 'text-slate-600 hover:bg-slate-50'
             }`}
           >
-            <Phone className="w-3.5 h-3.5" />
+            <Phone className="w-3.5 h-3.5 shrink-0" />
             <span>Contact & FAQ</span>
           </button>
         </div>
@@ -250,8 +285,8 @@ export default function HelpSupport() {
             onSubmit={handleCreateTicket}
             className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm space-y-4"
           >
-            <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-              <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100">
+              <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                 <Ticket className="w-4 h-4" />
               </div>
               <div>
@@ -264,37 +299,40 @@ export default function HelpSupport() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
                   Problem Category *
                 </label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white"
+                  className="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white"
                 >
-                  {visibleCategories.map((c) => (
-                    <option key={c.value} value={c.value}>
+                  {dynamicCategories.map((c) => (
+                    <option key={c.id || c.label} value={c.label}>
                       {c.label}
                     </option>
                   ))}
+                  {!dynamicCategories.some((c) => c.label.toLowerCase().includes('other')) && (
+                    <option value="__CUSTOM__">Other (Custom)</option>
+                  )}
                 </select>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
                   Priority Level
                 </label>
-                <div className="grid grid-cols-4 gap-1">
+                <div className="grid grid-cols-4 gap-1.5">
                   {PRIORITY_OPTIONS.map((p) => (
                     <button
                       key={p.value}
                       type="button"
                       onClick={() => setPriority(p.value)}
-                      className={`py-2 rounded-xl text-[11px] font-bold border transition-all ${
+                      className={`h-11 rounded-xl text-[11px] font-bold border whitespace-nowrap transition-all ${
                         priority === p.value
-                          ? 'bg-slate-900 text-white border-slate-900'
+                          ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
                           : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
@@ -305,8 +343,24 @@ export default function HelpSupport() {
               </div>
             </div>
 
+            {isOtherCategory && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                  Custom Problem Category (Optional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={customCategory}
+                  onChange={(e) => setCustomCategory(e.target.value)}
+                  placeholder="e.g. Barcode Label Printing, GST Invoice..."
+                  className="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white"
+                />
+              </div>
+            )}
+
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
                 Subject / Problem Title *
               </label>
               <input
@@ -316,12 +370,12 @@ export default function HelpSupport() {
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder="e.g. Bluetooth thermal printer alignment issue"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white"
+                className="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white"
               />
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
                 Describe Your Issue *
               </label>
               <textarea
@@ -335,21 +389,21 @@ export default function HelpSupport() {
               />
             </div>
 
-            <div className="flex items-center gap-2 pt-1">
+            <div className="pt-2 flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setActiveTab('tickets')}
-                className="px-4 py-3 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50"
+                className="h-11 px-5 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 inline-flex items-center justify-center whitespace-nowrap shrink-0 transition-colors"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20 disabled:opacity-50"
+                className="flex-1 h-11 px-5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 disabled:opacity-50 whitespace-nowrap transition-all"
               >
-                <Send className="w-4 h-4" />
-                <span>{submitting ? 'Generating Token...' : 'Submit & Generate Token'}</span>
+                <Send className="w-4 h-4 shrink-0" />
+                <span>{submitting ? 'Submitting...' : 'Submit Token'}</span>
               </button>
             </div>
           </form>
@@ -382,7 +436,7 @@ export default function HelpSupport() {
                   key={st.value}
                   type="button"
                   onClick={() => setStatusFilter(st.value)}
-                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition-all ${
+                  className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition-all ${
                     statusFilter === st.value
                       ? 'bg-slate-900 text-white shadow-xs'
                       : 'bg-white text-slate-600 border border-slate-200'
@@ -420,9 +474,9 @@ export default function HelpSupport() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('new')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm"
+                  className="h-10 px-5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm inline-flex items-center justify-center gap-2 whitespace-nowrap"
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-4 h-4 shrink-0" />
                   <span>Raise First Token</span>
                 </button>
               </div>
@@ -446,7 +500,7 @@ export default function HelpSupport() {
                           {t.priority}
                         </span>
                         <span className="text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md font-semibold">
-                          {getCategoryLabel(t.category)}
+                          {formatCategoryLabel(t.category)}
                         </span>
                       </div>
 
@@ -471,7 +525,7 @@ export default function HelpSupport() {
                       <div className="p-3 bg-emerald-50/90 border border-emerald-200 rounded-xl space-y-1">
                         <div className="flex items-center justify-between gap-2 text-[10px]">
                           <span className="font-black uppercase tracking-wider text-emerald-800 flex items-center gap-1">
-                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                             <span>Support Resolution Note</span>
                           </span>
                           {t.resolvedAt && (
@@ -551,7 +605,7 @@ export default function HelpSupport() {
                     <p className="text-[11px] text-slate-500">Instant answers from our technical team</p>
                   </div>
                 </div>
-                <ExternalLink className="w-4 h-4 text-emerald-700" />
+                <ExternalLink className="w-4 h-4 text-emerald-700 shrink-0" />
               </a>
 
               <a
@@ -567,7 +621,7 @@ export default function HelpSupport() {
                     <p className="text-[11px] text-slate-500">Mon - Sat (9:00 AM - 8:00 PM)</p>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               </a>
 
               <a
@@ -583,7 +637,7 @@ export default function HelpSupport() {
                     <p className="text-[11px] text-slate-500">support@billingpos.com</p>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               </a>
             </div>
 
