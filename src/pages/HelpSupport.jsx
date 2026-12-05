@@ -29,25 +29,11 @@ const LEGACY_CATEGORY_LABELS = {
   OTHER: 'Other Issue',
 };
 
-const PRIORITY_OPTIONS = [
-  { value: 'LOW', label: 'Low' },
-  { value: 'MEDIUM', label: 'Medium' },
-  { value: 'HIGH', label: 'High' },
-  { value: 'URGENT', label: 'Urgent' },
-];
-
 const STATUS_BADGE = {
   OPEN: 'bg-amber-50 text-amber-800 border-amber-200',
   IN_PROGRESS: 'bg-sky-50 text-sky-800 border-sky-200',
   RESOLVED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   CLOSED: 'bg-slate-100 text-slate-600 border-slate-200',
-};
-
-const PRIORITY_BADGE = {
-  LOW: 'bg-slate-100 text-slate-600',
-  MEDIUM: 'bg-indigo-50 text-indigo-700',
-  HIGH: 'bg-amber-100 text-amber-800',
-  URGENT: 'bg-rose-100 text-rose-700',
 };
 
 function formatCategoryLabel(val) {
@@ -71,7 +57,6 @@ export default function HelpSupport() {
   const [customCategory, setCustomCategory] = useState('');
 
   // New Ticket Form
-  const [priority, setPriority] = useState('MEDIUM');
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -155,7 +140,6 @@ export default function HelpSupport() {
     try {
       const res = await api.post('/admin/tickets', {
         category: finalCategory,
-        priority,
         subject: subject.trim(),
         description: description.trim(),
       });
@@ -167,7 +151,6 @@ export default function HelpSupport() {
         setSubject('');
         setDescription('');
         setCustomCategory('');
-        setPriority('MEDIUM');
         setActiveTab('tickets');
         fetchTickets();
       }
@@ -299,48 +282,24 @@ export default function HelpSupport() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
-                  Problem Category *
-                </label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white"
-                >
-                  {dynamicCategories.map((c) => (
-                    <option key={c.id || c.label} value={c.label}>
-                      {c.label}
-                    </option>
-                  ))}
-                  {!dynamicCategories.some((c) => c.label.toLowerCase().includes('other')) && (
-                    <option value="__CUSTOM__">Other (Custom)</option>
-                  )}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
-                  Priority Level
-                </label>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {PRIORITY_OPTIONS.map((p) => (
-                    <button
-                      key={p.value}
-                      type="button"
-                      onClick={() => setPriority(p.value)}
-                      className={`h-11 rounded-xl text-[11px] font-bold border whitespace-nowrap transition-all ${
-                        priority === p.value
-                          ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                Problem Category *
+              </label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white"
+              >
+                {dynamicCategories.map((c) => (
+                  <option key={c.id || c.label} value={c.label}>
+                    {c.label}
+                  </option>
+                ))}
+                {!dynamicCategories.some((c) => c.label.toLowerCase().includes('other')) && (
+                  <option value="__CUSTOM__">Other (Custom)</option>
+                )}
+              </select>
             </div>
 
             {isOtherCategory && (
@@ -491,13 +450,6 @@ export default function HelpSupport() {
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-mono text-[11px] font-black text-indigo-700 bg-indigo-50 border border-indigo-200/70 px-2 py-0.5 rounded-lg">
                           {t.ticketNumber}
-                        </span>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                            PRIORITY_BADGE[t.priority] || PRIORITY_BADGE.MEDIUM
-                          }`}
-                        >
-                          {t.priority}
                         </span>
                         <span className="text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md font-semibold">
                           {formatCategoryLabel(t.category)}
