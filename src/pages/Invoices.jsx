@@ -10,7 +10,9 @@ import {
   Download,
   User,
   Copy,
-  Share2,
+  MessageSquare,
+  MessageCircle,
+  Send,
 } from 'lucide-react';
 import api from '../services/api';
 import { downloadInvoicePdf } from '../utils/pdfGenerator';
@@ -51,6 +53,29 @@ export default function Invoices() {
   }, [pagination.page, search]);
 
   const [copiedId, setCopiedId] = useState(null);
+  const [quotas, setQuotas] = useState(null);
+  const [sendingMethod, setSendingMethod] = useState(''); // 'SMS' | 'WHATSAPP' | ''
+  const [sharePhone, setSharePhone] = useState('');
+  const [showPhonePromptFor, setShowPhonePromptFor] = useState(''); // 'SMS' | 'WHATSAPP' | ''
+  const [shareFeedback, setShareFeedback] = useState(null); // { type: 'success' | 'error', text: string }
+
+  useEffect(() => {
+    api
+      .get('/admin/stats')
+      .then((res) => {
+        if (res.data?.data?.quotas) {
+          setQuotas(res.data.data.quotas);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const openInvoicePreview = (inv) => {
+    setSelectedInvoice(inv);
+    setSharePhone(inv.customerPhone || '');
+    setShowPhonePromptFor('');
+    setShareFeedback(null);
+  };
 
   const handlePrint = () => {
     printThermalReceipt('invoice-printable-receipt');
@@ -62,25 +87,53 @@ export default function Invoices() {
     return `${window.location.origin}/${shop}/${inv.slug}`;
   };
 
-  const getShareMessage = (inv) => {
-    const storeName = inv?.billSnapshot?.businessName || currentUser?.tenant?.businessName || 'Store';
-    return `Download your bill from ${storeName} click here: ${getPublicBillUrl(inv)} Powered by DigiCoders`;
-  };
-
   const handleCopyBillLink = (inv) => {
-    navigator.clipboard?.writeText(getPublicBillUrl(inv));
+    const url = getPublicBillUrl(inv);
+    if (!url) return;
+    navigator.clipboard?.writeText(url);
     setCopiedId(inv.id || inv._id);
+    setShareFeedback({ type: 'success', text: 'Bill link copied to clipboard!' });
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const handleWhatsAppShare = (inv) => {
-    const msg = encodeURIComponent(getShareMessage(inv));
-    const cleanPhone = (inv.customerPhone || '').replace(/[^0-9]/g, '');
-    const phoneWithCountry = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
-    const url = phoneWithCountry
-      ? `https://wa.me/${phoneWithCountry}?text=${msg}`
-      : `https://wa.me/?text=${msg}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+  const handleSendReceipt = async (method, phoneOverride) => {
+    if (!selectedInvoice) return;
+    const invId = selectedInvoice.id || selectedInvoice._id;
+    const targetPhone = (phoneOverride ?? sharePhone ?? selectedInvoice.customerPhone ?? '').replace(/\D/g, '');
+
+    if (targetPhone.length < 10) {
+      setShowPhonePromptFor(method);
+      setShareFeedback({ type: 'error', text: `Enter 10-digit customer mobile number for ${method}` });
+      return;
+    }
+
+    setSendingMethod(method);
+    setShareFeedback(null);
+    try {
+      const res = await api.post(`/admin/invoices/${invId}/send-receipt`, {
+        method,
+        phone: targetPhone,
+        clientOrigin: window.location.origin,
+      });
+
+      if (res.data?.success) {
+        setShowPhonePromptFor('');
+        setShareFeedback({
+          type: 'success',
+          text: res.data.message || `${method} bill sent successfully!`,
+        });
+        if (method === 'WHATSAPP' && res.data.whatsappUrl) {
+          window.open(res.data.whatsappUrl, '_blank', 'noopener,noreferrer');
+        }
+      }
+    } catch (err) {
+      setShareFeedback({
+        type: 'error',
+        text: err.response?.data?.error || err.message || `Failed to send via ${method}`,
+      });
+    } finally {
+      setSendingMethod('');
+    }
   };
 
   return (
@@ -127,7 +180,7 @@ export default function Invoices() {
             {invoices.map((inv) => (
               <div
                 key={inv.id || inv._id}
-                onClick={() => setSelectedInvoice(inv)}
+                onClick={() => openInvoicePreview(inv)}
                 className="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-emerald-300 transition-all cursor-pointer select-none space-y-2.5"
               >
                 {/* 1. Header: Invoice Number, Mode & Grand Total */}
@@ -211,7 +264,7 @@ export default function Invoices() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setSelectedInvoice(inv);
+                        openInvoicePreview(inv);
                       }}
                       className="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-bold bg-emerald-50 hover:bg-emerald-100 active:scale-95 px-2.5 py-1 rounded-lg border border-emerald-200/50 transition-all"
                       title="Print Thermal Receipt"
@@ -359,36 +412,79 @@ export default function Invoices() {
                 </div>
               </div>
 
-              {/* Public Unique Slug Link Bar */}
+              {/* Share Actions Bar (No raw link displayed: Copy, SMS & WhatsApp if enabled by Super Admin) */}
               {selectedInvoice.slug && (
-                <div className="px-4 py-2 bg-emerald-50/70 border-t border-emerald-100 flex items-center justify-between gap-2 text-[10px] shrink-0">
-                  <a
-                    href={getPublicBillUrl(selectedInvoice)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-mono font-bold text-emerald-800 underline truncate"
-                  >
-                    {getPublicBillUrl(selectedInvoice)}
-                  </a>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                <div className="px-3.5 py-2.5 bg-emerald-50/70 border-t border-emerald-100 space-y-2 shrink-0">
+                  {shareFeedback && (
+                    <div
+                      className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold ${
+                        shareFeedback.type === 'success'
+                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                          : 'bg-rose-50 text-rose-700 border border-rose-200'
+                      }`}
+                    >
+                      {shareFeedback.text}
+                    </div>
+                  )}
+
+                  {showPhonePromptFor && (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="tel"
+                        maxLength={10}
+                        value={sharePhone}
+                        onChange={(e) => setSharePhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                        placeholder="Enter 10-digit mobile..."
+                        className="flex-1 px-2.5 py-1.5 bg-white border border-emerald-200 rounded-lg text-[11px] font-mono font-bold text-slate-900 focus:outline-none focus:border-emerald-500"
+                      />
+                      <button
+                        type="button"
+                        disabled={Boolean(sendingMethod)}
+                        onClick={() => handleSendReceipt(showPhonePromptFor, sharePhone)}
+                        className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <Send className="w-3 h-3" />
+                        <span>Send</span>
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => handleCopyBillLink(selectedInvoice)}
-                      className="px-2 py-1 bg-white border border-emerald-200 rounded-lg font-bold text-emerald-700 hover:bg-emerald-100 inline-flex items-center gap-1"
-                      title="Copy Public Link"
+                      className="flex-1 py-2 px-2.5 bg-white border border-emerald-200 rounded-xl text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 inline-flex items-center justify-center gap-1.5 shadow-2xs transition-all"
+                      title="Copy Bill Link"
                     >
-                      <Copy className="w-3 h-3" />
-                      <span>{copiedId === (selectedInvoice.id || selectedInvoice._id) ? 'Copied' : 'Copy'}</span>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>{copiedId === (selectedInvoice.id || selectedInvoice._id) ? 'Copied!' : 'Copy'}</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleWhatsAppShare(selectedInvoice)}
-                      className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold inline-flex items-center gap-1"
-                      title="Share on WhatsApp"
-                    >
-                      <Share2 className="w-3 h-3" />
-                      <span>WhatsApp</span>
-                    </button>
+
+                    {quotas?.isSmsGloballyEnabled !== false && (
+                      <button
+                        type="button"
+                        disabled={Boolean(sendingMethod)}
+                        onClick={() => handleSendReceipt('SMS')}
+                        className="flex-1 py-2 px-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs transition-all disabled:opacity-50"
+                        title="Send via SMS"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>{sendingMethod === 'SMS' ? 'Sending...' : 'SMS'}</span>
+                      </button>
+                    )}
+
+                    {quotas?.isWhatsAppGloballyEnabled !== false && (
+                      <button
+                        type="button"
+                        disabled={Boolean(sendingMethod)}
+                        onClick={() => handleSendReceipt('WHATSAPP')}
+                        className="flex-1 py-2 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs transition-all disabled:opacity-50"
+                        title="Send via WhatsApp"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>{sendingMethod === 'WHATSAPP' ? 'Opening...' : 'WhatsApp'}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

@@ -73,6 +73,9 @@ export default function Checkout() {
   const [showResultModal, setShowResultModal] = useState(false);
   const [quotas, setQuotas] = useState(null);
   const [paymentModes, setPaymentModes] = useState([]);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [modalShareSending, setModalShareSending] = useState('');
+  const [modalShareFeedback, setModalShareFeedback] = useState(null);
 
   const currentUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
   const isStaff = currentUser?.role === 'STAFF';
@@ -159,6 +162,8 @@ export default function Checkout() {
     }
 
     setGenerating(true);
+    setModalShareFeedback(null);
+    setCopiedLink(false);
     try {
       const payload = {
         customerName: customerName.trim() || 'Walk-in Customer',
@@ -206,8 +211,47 @@ export default function Checkout() {
   };
 
   const handleCopyLink = (url) => {
-    navigator.clipboard.writeText(url);
+    if (!url) return;
+    navigator.clipboard?.writeText(url);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
     toastSuccess('Receipt link copied!');
+  };
+
+  const handleModalShare = async (method) => {
+    if (!printedInvoice) return;
+    const invId = printedInvoice.id || printedInvoice._id;
+    const targetPhone = (printedInvoice.customerPhone || '').replace(/\D/g, '');
+    if (targetPhone.length < 10) {
+      setModalShareFeedback({ type: 'error', text: `Customer mobile number is required to send via ${method}.` });
+      return;
+    }
+
+    setModalShareSending(method);
+    setModalShareFeedback(null);
+    try {
+      const res = await api.post(`/admin/invoices/${invId}/send-receipt`, {
+        method,
+        phone: targetPhone,
+        clientOrigin: window.location.origin,
+      });
+      if (res.data?.success) {
+        setModalShareFeedback({
+          type: 'success',
+          text: res.data.message || `${method} receipt sent!`,
+        });
+        if (method === 'WHATSAPP' && res.data.whatsappUrl) {
+          window.open(res.data.whatsappUrl, '_blank', 'noopener,noreferrer');
+        }
+      }
+    } catch (err) {
+      setModalShareFeedback({
+        type: 'error',
+        text: err.response?.data?.error || err.message || `Failed to send ${method}`,
+      });
+    } finally {
+      setModalShareSending('');
+    }
   };
 
   const handleDoneAndNew = () => {
@@ -692,34 +736,65 @@ export default function Checkout() {
               </button>
             </div>
 
-            {/* Delivery Status Banner */}
+            {/* Delivery Status & Share Buttons Banner (No raw URL shown) */}
             {printedInvoice.receiptUrl && (
-              <div className="px-4 py-2.5 bg-emerald-50 border-b border-emerald-200 flex items-center justify-between gap-2 text-[11px] shrink-0">
-                <div className="min-w-0">
-                  <p className="font-extrabold text-emerald-900 leading-tight">
+              <div className="px-3.5 py-2.5 bg-emerald-50 border-b border-emerald-200 space-y-2 text-[11px] shrink-0">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-extrabold text-emerald-900 leading-tight truncate">
                     {printedInvoice.deliveryMethod === 'SMS'
                       ? `SMS Dispatched to ${printedInvoice.customerPhone}`
                       : printedInvoice.deliveryMethod === 'WHATSAPP'
                       ? `WhatsApp Ready for ${printedInvoice.customerPhone}`
-                      : 'Digital Receipt Created'}
+                      : 'Digital Bill Ready'}
                   </p>
-                  <a
-                    href={printedInvoice.receiptUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-emerald-700 underline truncate block font-mono text-[10px] mt-0.5"
-                  >
-                    {printedInvoice.receiptUrl}
-                  </a>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleCopyLink(printedInvoice.receiptUrl)}
-                  className="p-1.5 bg-white border border-emerald-300 rounded-lg text-emerald-700 hover:bg-emerald-100 shrink-0 shadow-2xs"
-                  title="Copy Link"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                </button>
+
+                {modalShareFeedback && (
+                  <div
+                    className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold ${
+                      modalShareFeedback.type === 'success'
+                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                        : 'bg-rose-50 text-rose-700 border border-rose-200'
+                    }`}
+                  >
+                    {modalShareFeedback.text}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyLink(printedInvoice.receiptUrl)}
+                    className="flex-1 py-1.5 px-2.5 bg-white border border-emerald-300 rounded-xl text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 inline-flex items-center justify-center gap-1 shadow-2xs transition-all"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>{copiedLink ? 'Copied!' : 'Copy'}</span>
+                  </button>
+
+                  {quotas?.isSmsGloballyEnabled !== false && (
+                    <button
+                      type="button"
+                      disabled={Boolean(modalShareSending)}
+                      onClick={() => handleModalShare('SMS')}
+                      className="flex-1 py-1.5 px-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 shadow-2xs transition-all disabled:opacity-50"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>{modalShareSending === 'SMS' ? 'Sending...' : 'SMS'}</span>
+                    </button>
+                  )}
+
+                  {quotas?.isWhatsAppGloballyEnabled !== false && (
+                    <button
+                      type="button"
+                      disabled={Boolean(modalShareSending)}
+                      onClick={() => handleModalShare('WHATSAPP')}
+                      className="flex-1 py-1.5 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 shadow-2xs transition-all disabled:opacity-50"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>{modalShareSending === 'WHATSAPP' ? 'Opening...' : 'WhatsApp'}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
@@ -844,17 +919,6 @@ export default function Checkout() {
 
             {/* Bottom Actions inside Modal */}
             <div className="p-3 bg-slate-50 border-t border-slate-200 flex items-center gap-2 shrink-0">
-              {printedInvoice.whatsappUrl && (
-                <a
-                  href={printedInvoice.whatsappUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-all"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>WhatsApp</span>
-                </a>
-              )}
               <button
                 type="button"
                 onClick={() => downloadInvoicePdf(printedInvoice, 'checkout-printable-receipt')}
