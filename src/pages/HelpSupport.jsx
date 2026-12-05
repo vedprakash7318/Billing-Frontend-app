@@ -202,11 +202,11 @@ export default function HelpSupport() {
         </div>
 
         {/* Navigation Pills */}
-        <div className="bg-white rounded-2xl p-1.5 border border-slate-200/80 shadow-xs grid grid-cols-3 gap-1.5 text-xs font-bold">
+        <div className="bg-white rounded-2xl p-1.5 border border-slate-200/80 shadow-xs flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px] sm:text-xs font-bold">
           <button
             type="button"
             onClick={() => setActiveTab('tickets')}
-            className={`h-10 px-2 rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`flex-1 shrink-0 h-10 px-3 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               activeTab === 'tickets'
                 ? 'bg-slate-900 text-white font-black shadow-xs'
                 : 'text-slate-600 hover:bg-slate-50'
@@ -221,7 +221,7 @@ export default function HelpSupport() {
               setFormMsg(null);
               setActiveTab('new');
             }}
-            className={`h-10 px-2 rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`flex-1 shrink-0 h-10 px-3 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               activeTab === 'new'
                 ? 'bg-emerald-600 text-white font-black shadow-xs'
                 : 'text-slate-600 hover:bg-slate-50'
@@ -233,7 +233,7 @@ export default function HelpSupport() {
           <button
             type="button"
             onClick={() => setActiveTab('contact')}
-            className={`h-10 px-2 rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
+            className={`flex-1 shrink-0 h-10 px-3 rounded-xl inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
               activeTab === 'contact'
                 ? 'bg-slate-900 text-white font-black shadow-xs'
                 : 'text-slate-600 hover:bg-slate-50'

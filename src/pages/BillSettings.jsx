@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import { toastSuccess, toastError } from '../utils/alerts';
+import { printThermalReceipt } from '../utils/thermalPrint';
 
 export default function BillSettings() {
   const [loading, setLoading] = useState(true);
@@ -316,16 +317,19 @@ export default function BillSettings() {
                   </h3>
                   <button
                     type="button"
-                    onClick={() => window.print()}
-                    className="px-3 py-1 bg-slate-900 text-white rounded-xl text-xs font-bold flex items-center gap-1"
+                    onClick={() => printThermalReceipt('bill-settings-preview-receipt')}
+                    className="h-9 px-3.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
-                    <Printer className="w-3.5 h-3.5" />
+                    <Printer className="w-3.5 h-3.5 shrink-0" />
                     <span>Print Test</span>
                   </button>
                 </div>
 
                 {/* Receipt Mock */}
-                <div className="max-w-xs mx-auto p-4 bg-white border border-slate-300 rounded-2xl font-mono text-[11px] text-slate-900 space-y-3 shadow-xs">
+                <div
+                  id="bill-settings-preview-receipt"
+                  className="max-w-xs mx-auto p-4 bg-white border border-slate-300 rounded-2xl font-mono text-[11px] text-slate-900 space-y-3 shadow-xs print-receipt-area"
+                >
                   <div className="text-center space-y-1 pb-3 border-b border-dashed border-slate-400">
                     <p className="font-extrabold text-xs uppercase tracking-wide">{settings.headerTitle}</p>
                     <h2 className="font-black text-sm uppercase">{settings.businessName || 'YOUR STORE NAME'}</h2>
