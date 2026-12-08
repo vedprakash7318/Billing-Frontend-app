@@ -23,6 +23,7 @@ import {
   MessageCircle,
   Plus,
   Coins,
+  X,
 } from 'lucide-react';
 import api from '../services/api';
 import { confirmDialog, toastSuccess, toastError } from '../utils/alerts';
@@ -43,6 +44,32 @@ export default function SubscriptionPlans() {
     failureReason: null,
   });
   const [togglingAutoPay, setTogglingAutoPay] = useState(false);
+  const [statusAlert, setStatusAlert] = useState(null); // { type: 'success' | 'error', text: string }
+
+  const showStatusAlert = (type, text) => {
+    setStatusAlert({ type, text });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const syncLocalSubscriptionCache = (payload) => {
+    try {
+      const liveSub = payload?.currentSubscription || null;
+      sessionStorage.removeItem('admin_sub_badge_cache');
+      if (liveSub) {
+        sessionStorage.setItem(
+          'admin_sub_badge_cache',
+          JSON.stringify({ data: liveSub, ts: Date.now() })
+        );
+        const storedUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
+        if (storedUser?.tenant) {
+          storedUser.tenant.currentSubscription = liveSub;
+          storedUser.tenant.status = liveSub.status === 'EXPIRED' ? 'EXPIRED' : 'ACTIVE';
+          localStorage.setItem('client_admin_user', JSON.stringify(storedUser));
+        }
+      }
+      window.dispatchEvent(new Event('subscription_updated'));
+    } catch {}
+  };
 
   const fetchSubscription = async () => {
     setLoading(true);
@@ -51,6 +78,7 @@ export default function SubscriptionPlans() {
       if (res.data?.success) {
         const payload = res.data.data;
         setData(payload);
+        syncLocalSubscriptionCache(payload);
         const ap = payload?.autoPay || {};
         const isEn = Boolean(payload?.isAutoPayEnabled || ap.isEnabled);
         setAutoPay(isEn);
@@ -65,7 +93,9 @@ export default function SubscriptionPlans() {
       }
     } catch (err) {
       console.error(err);
-      toastError(err.response?.data?.error || 'Failed to load subscription details');
+      const errMsg = err.response?.data?.error || 'Failed to load subscription details';
+      toastError(errMsg);
+      showStatusAlert('error', errMsg);
     } finally {
       setLoading(false);
     }
@@ -117,7 +147,9 @@ export default function SubscriptionPlans() {
             });
 
             if (verifyRes.data?.success) {
-              toastSuccess(verifyRes.data.message || '🎉 Google Pay / UPI AutoPay mandate authorized successfully!');
+              const okMsg = verifyRes.data.message || 'Google Pay / UPI AutoPay mandate authorized successfully!';
+              toastSuccess(okMsg);
+              showStatusAlert('success', okMsg);
               setAutoPay(true);
               setAutoPayInfo(verifyRes.data.data || { isEnabled: true, status: 'ACTIVE' });
               fetchSubscription();
@@ -125,7 +157,9 @@ export default function SubscriptionPlans() {
               throw new Error(verifyRes.data?.error || 'Mandate verification failed');
             }
           } catch (verifyErr) {
-            toastError(verifyErr.response?.data?.error || verifyErr.message || 'Failed to verify UPI AutoPay mandate');
+            const msg = verifyErr.response?.data?.error || verifyErr.message || 'Failed to verify UPI AutoPay mandate';
+            toastError(msg);
+            showStatusAlert('error', msg);
           } finally {
             setTogglingAutoPay(false);
           }
@@ -134,13 +168,17 @@ export default function SubscriptionPlans() {
 
       const rzpInstance = new window.Razorpay(options);
       rzpInstance.on('payment.failed', function (resp) {
-        toastError(resp.error?.description || 'UPI AutoPay authorization was cancelled or failed.');
+        const msg = resp.error?.description || 'UPI AutoPay authorization was cancelled or failed.';
+        toastError(msg);
+        showStatusAlert('error', msg);
         setTogglingAutoPay(false);
       });
 
       rzpInstance.open();
     } catch (err) {
-      toastError(err.response?.data?.error || err.message || 'Unable to start AutoPay setup');
+      const msg = err.response?.data?.error || err.message || 'Unable to start AutoPay setup';
+      toastError(msg);
+      showStatusAlert('error', msg);
       setTogglingAutoPay(false);
     }
   };
@@ -194,16 +232,21 @@ export default function SubscriptionPlans() {
       if (!confirmed) return;
 
       setActivatingId(plan.id || plan._id);
+      setStatusAlert(null);
       try {
         const res = await api.post('/admin/subscription/activate-free', {
           planId: plan.id || plan._id,
         });
         if (res.data?.success) {
-          toastSuccess(res.data.message || 'Free Plan activated successfully!');
-          fetchSubscription();
+          const okMsg = res.data.message || 'Free Plan activated successfully!';
+          toastSuccess(okMsg);
+          showStatusAlert('success', okMsg);
+          await fetchSubscription();
         }
       } catch (err) {
-        toastError(err.response?.data?.error || 'Failed to activate free plan');
+        const msg = err.response?.data?.error || 'Failed to activate free plan';
+        toastError(msg);
+        showStatusAlert('error', msg);
       } finally {
         setActivatingId(null);
       }
@@ -212,6 +255,7 @@ export default function SubscriptionPlans() {
 
     // 2. PAID PLAN ACTIVATION VIA RAZORPAY (UPI, Cards, NetBanking, QR)
     setActivatingId(plan.id || plan._id);
+    setStatusAlert(null);
     try {
       // Step A: Create Razorpay Order on server
       const orderRes = await api.post('/admin/subscription/create-order', {
@@ -231,7 +275,7 @@ export default function SubscriptionPlans() {
 
       // Step B: Configure Razorpay Checkout options
       const options = {
-        key: keyId || import.meta.env.VITE_RAZORPAY_KEY_ID || 'rzp_live_HGCsLV5PjSYo8F',
+        key: keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
         amount: amount,
         currency: currency || 'INR',
         name: store?.name || 'BillFlow Store',
@@ -268,13 +312,17 @@ export default function SubscriptionPlans() {
             });
 
             if (verifyRes.data?.success) {
-              toastSuccess(verifyRes.data.message || '🎉 Payment verified! Plan successfully activated.');
-              fetchSubscription();
+              const okMsg = verifyRes.data.message || 'Payment verified! Plan successfully activated.';
+              toastSuccess(okMsg);
+              showStatusAlert('success', okMsg);
+              await fetchSubscription();
             } else {
               throw new Error(verifyRes.data?.error || 'Payment signature verification failed.');
             }
           } catch (verifyErr) {
-            toastError(verifyErr.response?.data?.error || verifyErr.message || 'Failed to verify payment with server');
+            const msg = verifyErr.response?.data?.error || verifyErr.message || 'Failed to verify payment with server';
+            toastError(msg);
+            showStatusAlert('error', msg);
           } finally {
             setActivatingId(null);
           }
@@ -283,13 +331,17 @@ export default function SubscriptionPlans() {
 
       const rzpInstance = new window.Razorpay(options);
       rzpInstance.on('payment.failed', function (resp) {
-        toastError(resp.error?.description || 'Payment was unsuccessful or cancelled.');
+        const msg = resp.error?.description || 'Payment was unsuccessful or cancelled.';
+        toastError(msg);
+        showStatusAlert('error', msg);
         setActivatingId(null);
       });
 
       rzpInstance.open();
     } catch (err) {
-      toastError(err.response?.data?.error || err.message || 'Unable to initiate payment');
+      const msg = err.response?.data?.error || err.message || 'Unable to initiate payment';
+      toastError(msg);
+      showStatusAlert('error', msg);
       setActivatingId(null);
     }
   };
@@ -297,6 +349,7 @@ export default function SubscriptionPlans() {
   // 3. RECHARGE BOOSTER PACK VIA RAZORPAY
   const handleRechargePack = async (pack) => {
     setRechargingId(pack.id || pack._id);
+    setStatusAlert(null);
     try {
       const orderRes = await api.post('/admin/subscription/recharge/create-order', {
         packId: pack.id || pack._id,
@@ -313,7 +366,7 @@ export default function SubscriptionPlans() {
       }
 
       const options = {
-        key: keyId || import.meta.env.VITE_RAZORPAY_KEY_ID || 'rzp_live_HGCsLV5PjSYo8F',
+        key: keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
         amount,
         currency: currency || 'INR',
         name: store?.name || 'BillFlow Store',
@@ -343,13 +396,17 @@ export default function SubscriptionPlans() {
             });
 
             if (verifyRes.data?.success) {
-              toastSuccess(verifyRes.data.message || `🎉 ${pack.credits} ${pack.type} credits added to your account!`);
+              const okMsg = verifyRes.data.message || `${pack.credits} ${pack.type} credits added to your account!`;
+              toastSuccess(okMsg);
+              showStatusAlert('success', okMsg);
               fetchSubscription();
             } else {
               throw new Error(verifyRes.data?.error || 'Recharge verification failed');
             }
           } catch (verifyErr) {
-            toastError(verifyErr.response?.data?.error || verifyErr.message || 'Failed to verify recharge payment');
+            const msg = verifyErr.response?.data?.error || verifyErr.message || 'Failed to verify recharge payment';
+            toastError(msg);
+            showStatusAlert('error', msg);
           } finally {
             setRechargingId(null);
           }
@@ -358,12 +415,16 @@ export default function SubscriptionPlans() {
 
       const rzpInstance = new window.Razorpay(options);
       rzpInstance.on('payment.failed', function (resp) {
-        toastError(resp.error?.description || 'Recharge was cancelled or payment failed.');
+        const msg = resp.error?.description || 'Recharge was cancelled or payment failed.';
+        toastError(msg);
+        showStatusAlert('error', msg);
         setRechargingId(null);
       });
       rzpInstance.open();
     } catch (err) {
-      toastError(err.response?.data?.error || err.message || 'Unable to initiate booster recharge');
+      const msg = err.response?.data?.error || err.message || 'Unable to initiate booster recharge';
+      toastError(msg);
+      showStatusAlert('error', msg);
       setRechargingId(null);
     }
   };
@@ -418,6 +479,32 @@ export default function SubscriptionPlans() {
       backTo="/profile"
     >
       <div className="w-full max-w-5xl mx-auto space-y-4 sm:space-y-6 pb-24 sm:pb-32">
+        {statusAlert && (
+          <div
+            className={`p-3.5 rounded-2xl border text-xs font-bold flex items-start justify-between gap-3 ${
+              statusAlert.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-rose-50 border-rose-200 text-rose-800'
+            }`}
+          >
+            <div className="flex items-start gap-2.5">
+              {statusAlert.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              )}
+              <span>{statusAlert.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStatusAlert(null)}
+              className="p-1 rounded-lg hover:bg-black/5 shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {loading ? (
           <SubscriptionSkeleton />
         ) : (

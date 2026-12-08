@@ -65,18 +65,36 @@ export default function AppLayout({
     api
       .get('/admin/subscription')
       .then((res) => {
-        if (res.data?.data?.subscription) {
-          setSubData(res.data.data.subscription);
+        const liveSub = res.data?.data?.currentSubscription || res.data?.data?.subscription;
+        if (liveSub) {
+          setSubData(liveSub);
           try {
             sessionStorage.setItem(
               'admin_sub_badge_cache',
-              JSON.stringify({ data: res.data.data.subscription, ts: Date.now() })
+              JSON.stringify({ data: liveSub, ts: Date.now() })
             );
+            const storedUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
+            if (storedUser?.tenant) {
+              storedUser.tenant.currentSubscription = liveSub;
+              storedUser.tenant.status = liveSub.status === 'EXPIRED' ? 'EXPIRED' : 'ACTIVE';
+              localStorage.setItem('client_admin_user', JSON.stringify(storedUser));
+            }
           } catch {}
         }
       })
       .catch(() => {});
   }, [location.pathname, isStaff]);
+
+  useEffect(() => {
+    const onSubUpdated = () => {
+      try {
+        const cached = JSON.parse(sessionStorage.getItem('admin_sub_badge_cache') || 'null');
+        if (cached?.data) setSubData(cached.data);
+      } catch {}
+    };
+    window.addEventListener('subscription_updated', onSubUpdated);
+    return () => window.removeEventListener('subscription_updated', onSubUpdated);
+  }, []);
 
   // Subscription status badge calculation
   const getSubBadge = () => {
@@ -100,10 +118,11 @@ export default function AppLayout({
       }
     }
 
+    const liveStatus = sub.status;
     const isExpired =
-      sub.isExpired ||
-      sub.status === 'EXPIRED' ||
-      user?.tenant?.status === 'EXPIRED' ||
+      Boolean(sub.isExpired) ||
+      liveStatus === 'EXPIRED' ||
+      (subData ? false : user?.tenant?.status === 'EXPIRED') ||
       (endDate && endDate < now) ||
       (typeof daysLeft === 'number' && daysLeft <= 0);
 
@@ -132,13 +151,15 @@ export default function AppLayout({
 
   const subBadge = getSubBadge();
 
-  // Check if store subscription is expired
+  // Check if store subscription is expired (prefer live subData over stale localStorage)
+  const liveSub = subData || currentSub;
   const now = new Date();
   const isSubscriptionExpired =
-    !currentSub ||
-    currentSub?.status === 'EXPIRED' ||
-    user?.tenant?.status === 'EXPIRED' ||
-    (currentSub?.endDate && new Date(currentSub.endDate) < now);
+    !liveSub ||
+    Boolean(liveSub?.isExpired) ||
+    liveSub?.status === 'EXPIRED' ||
+    (subData ? false : user?.tenant?.status === 'EXPIRED') ||
+    (liveSub?.endDate && new Date(liveSub.endDate) < now);
 
   // Read current cart count from localStorage
   const [cartCount, setCartCount] = useState(0);
