@@ -187,27 +187,34 @@ export default function SubscriptionPlans() {
   const handleCancelAutoPay = async () => {
     const ok = await confirmDialog({
       title: 'Cancel UPI AutoPay Mandate?',
-      message: 'Kya aap sure hain ki AutoPay mandate cancel karna chahte hain? Iske baad expiry par auto-debit nahi hoga aur store subscription manually renew karna hoga.',
-      confirmText: 'Yes, Cancel AutoPay',
-      cancelText: 'Keep Active',
-      isDestructive: true,
+      text: 'Kya aap sure hain ki AutoPay mandate cancel karna chahte hain? Iske baad expiry par auto-debit nahi hoga aur store subscription manually renew karna hoga.',
     });
 
     if (!ok) return;
 
     setTogglingAutoPay(true);
+    setStatusAlert(null);
     try {
       const res = await api.post('/admin/subscription/cancel-autopay', {
         reason: 'Cancelled by store merchant via dashboard',
       });
       if (res.data?.success) {
-        toastSuccess('AutoPay mandate cancelled successfully.');
+        const msg = res.data.message || 'AutoPay mandate cancelled successfully.';
+        toastSuccess(msg);
+        showStatusAlert('success', msg);
         setAutoPay(false);
-        setAutoPayInfo({ isEnabled: false, status: 'CANCELLED', failureReason: 'Cancelled by store merchant' });
+        setAutoPayInfo({
+          isEnabled: false,
+          status: 'CANCELLED',
+          mandateId: autoPayInfo.mandateId || null,
+          failureReason: 'Cancelled by store merchant',
+        });
         fetchSubscription();
       }
     } catch (err) {
-      toastError(err.response?.data?.error || 'Failed to cancel AutoPay mandate');
+      const msg = err.response?.data?.error || 'Failed to cancel AutoPay mandate';
+      toastError(msg);
+      showStatusAlert('error', msg);
     } finally {
       setTogglingAutoPay(false);
     }
@@ -793,31 +800,64 @@ export default function SubscriptionPlans() {
                                           ? 'Aapka UPI AutoPay mandate active hai. Plan expiry ke din automatically renewal attempt hoga. Aap ise Google Pay / PhonePe se ya yahan se kabhi bhi cancel kar sakte hain.'
                                           : autoPayInfo.status === 'CANCELLED'
                                             ? 'AutoPay mandate cancel ho chuka hai. Plan expiry par koi auto-debit nahi hoga; billing continue rakhne ke liye manual renewal karein.'
-                                            : 'Plan expire hone par software automatically renew ho sake iske liye Google Pay ya PhonePe ke jariye UPI AutoPay mandate on karein.'}
+                                            : autoPayInfo.status === 'PAYMENT_FAILED'
+                                              ? 'Due date par AutoPay debit fail ho gaya tha. Retry karein ya AutoPay cancel karke manual plan renew karein.'
+                                              : 'Plan expire hone par software automatically renew ho sake iske liye Google Pay ya PhonePe ke jariye UPI AutoPay mandate on karein.'}
                                       </p>
+
+                                      {(autoPayInfo.mandateId || autoPayInfo.failureReason) && (
+                                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px]">
+                                          {autoPayInfo.mandateId && (
+                                            <span className="font-mono font-bold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
+                                              Mandate ID: {autoPayInfo.mandateId}
+                                            </span>
+                                          )}
+                                          {autoPayInfo.authorizedAt && autoPayInfo.status === 'ACTIVE' && (
+                                            <span className="text-slate-500">
+                                              Authorized: {new Date(autoPayInfo.authorizedAt).toLocaleDateString('en-IN')}
+                                            </span>
+                                          )}
+                                          {autoPayInfo.failureReason && autoPayInfo.status !== 'ACTIVE' && (
+                                            <span className="text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md font-semibold">
+                                              Note: {autoPayInfo.failureReason}
+                                            </span>
+                                          )}
+                                        </div>
+                                      )}
                                     </div>
                                   </div>
 
-                                  {/* Mandate Action Button */}
-                                  <div className="w-full sm:w-auto shrink-0 flex items-center gap-2 pt-1 sm:pt-0">
-                                    {autoPayInfo.status === 'ACTIVE' ? (
+                                  {/* Mandate Action Buttons */}
+                                  <div className="w-full sm:w-auto shrink-0 flex flex-wrap sm:flex-nowrap items-center gap-2 pt-1 sm:pt-0">
+                                    {(autoPayInfo.isEnabled || autoPayInfo.status === 'ACTIVE' || autoPayInfo.status === 'PAYMENT_FAILED') && (
                                       <button
                                         type="button"
                                         disabled={togglingAutoPay}
                                         onClick={handleCancelAutoPay}
-                                        className="w-full sm:w-auto justify-center px-4 py-2.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
+                                        className="flex-1 sm:flex-initial h-10 px-4 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 active:scale-95 disabled:opacity-50"
                                       >
-                                        <span>Cancel AutoPay</span>
+                                        <X className="w-3.5 h-3.5 shrink-0" />
+                                        <span>{togglingAutoPay ? 'Cancelling...' : 'Cancel AutoPay'}</span>
                                       </button>
-                                    ) : (
+                                    )}
+
+                                    {autoPayInfo.status !== 'ACTIVE' && (
                                       <button
                                         type="button"
                                         disabled={togglingAutoPay}
                                         onClick={handleSetupAutoPay}
-                                        className="w-full sm:w-auto justify-center px-4 py-2.5 rounded-xl text-xs font-black text-white bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 shadow-md shadow-indigo-600/20 active:scale-95 transition-all cursor-pointer flex items-center gap-2"
+                                        className="flex-1 sm:flex-initial h-10 px-4 rounded-xl text-xs font-black text-white bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 shadow-md shadow-indigo-600/20 active:scale-95 transition-all cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-50"
                                       >
-                                        <Zap className="w-3.5 h-3.5 fill-white" />
-                                        <span>{togglingAutoPay ? 'Connecting...' : autoPayInfo.status === 'CANCELLED' ? 'Re-enable AutoPay' : 'Set up UPI AutoPay'}</span>
+                                        <Zap className="w-3.5 h-3.5 fill-white shrink-0" />
+                                        <span>
+                                          {togglingAutoPay
+                                            ? 'Connecting...'
+                                            : autoPayInfo.status === 'PAYMENT_FAILED'
+                                              ? 'Retry AutoPay'
+                                              : autoPayInfo.status === 'CANCELLED'
+                                                ? 'Re-enable AutoPay'
+                                                : 'Set up UPI AutoPay'}
+                                        </span>
                                       </button>
                                     )}
                                   </div>
