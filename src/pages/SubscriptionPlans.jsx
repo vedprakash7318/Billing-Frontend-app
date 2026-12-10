@@ -620,14 +620,22 @@ export default function SubscriptionPlans() {
                 <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
                   <span className="text-[10px] text-slate-400 block font-medium">Valid From</span>
                   <span className="font-bold text-slate-200">
-                    {current?.startDate ? new Date(current.startDate).toLocaleDateString('en-IN') : 'N/A'}
+                    {current?.startDate
+                      ? current?.durationType === 'MINUTES'
+                        ? new Date(current.startDate).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+                        : new Date(current.startDate).toLocaleDateString('en-IN')
+                      : 'N/A'}
                   </span>
                 </div>
 
                 <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
                   <span className="text-[10px] text-slate-400 block font-medium">Valid Until</span>
                   <span className="font-bold text-slate-200">
-                    {current?.endDate ? new Date(current.endDate).toLocaleDateString('en-IN') : 'N/A'}
+                    {current?.endDate
+                      ? current?.durationType === 'MINUTES'
+                        ? new Date(current.endDate).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+                        : new Date(current.endDate).toLocaleDateString('en-IN')
+                      : 'N/A'}
                   </span>
                 </div>
 
@@ -1138,7 +1146,9 @@ export default function SubscriptionPlans() {
                                                   {isFree ? 'Free' : `₹${p.price}`}
                                                 </span>
                                                 <span className="text-[10px] font-bold text-slate-400 uppercase">
-                                                  {p.durationType}
+                                                  {p.durationType === 'MINUTES'
+                                                    ? `${p.durationValue || 1} Min`
+                                                    : p.durationType}
                                                 </span>
                                               </div>
                                             </div>
