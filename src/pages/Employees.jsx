@@ -15,18 +15,19 @@ import {
   Lock,
   ArrowUpRight,
 } from 'lucide-react';
-import api from '../services/api';
+import api, { readApiCache } from '../services/api';
 import { confirmDialog, toastSuccess, toastError } from '../utils/alerts';
 import { EmployeesSkeleton } from '../components/Skeletons';
 
 export default function Employees() {
-  const [employees, setEmployees] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialEmps = readApiCache('/admin/employees');
+  const [employees, setEmployees] = useState(() => initialEmps?.data || []);
+  const [loading, setLoading] = useState(() => !initialEmps?.data);
   const [search, setSearch] = useState('');
-  const [quota, setQuota] = useState(null);
+  const [quota, setQuota] = useState(() => initialEmps?.quota || null);
 
   const fetchEmployees = async () => {
-    setLoading(true);
+    if (employees.length === 0 && !search.trim()) setLoading(true);
     try {
       const res = await api.get('/admin/employees', { params: { search: search.trim() } });
       if (res.data?.success) {

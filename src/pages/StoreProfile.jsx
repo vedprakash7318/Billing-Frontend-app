@@ -20,45 +20,58 @@ import {
   Briefcase,
   Phone,
   Mail,
+  Layers,
 } from 'lucide-react';
-import api from '../services/api';
+import api, { readApiCache, clearAllApiCache } from '../services/api';
 import { confirmDialog } from '../utils/alerts';
 import { ProfileSkeleton } from '../components/Skeletons';
+import SignatureUploader from '../components/SignatureUploader';
+import ProfileCategoriesTab from '../components/ProfileCategoriesTab';
 
 export default function StoreProfile() {
   const navigate = useNavigate();
   const localUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
+  const cachedProf = readApiCache('/auth/profile')?.data;
+  const cachedBill = readApiCache('/admin/bill-settings')?.data || null;
+  const initUser = cachedProf?.user || (localUser?.email || localUser?.name ? localUser : null);
+  const initTenant = cachedProf?.tenant || localUser?.tenant || null;
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initUser);
   const [saving, setSaving] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [activeTab, setActiveTab] = useState('PROFILE'); // 'PROFILE' | 'CATEGORIES'
+  const [billSettings, setBillSettings] = useState(() => cachedBill || {});
 
-  // Profile data
-  const [profileData, setProfileData] = useState({
-    user: null,
-    tenant: null,
-  });
+  // Profile data pre-hydrated immediately from cache/localStorage
+  const [profileData, setProfileData] = useState(() => ({
+    user: initUser,
+    tenant: initTenant,
+  }));
 
-  const [profileForm, setProfileForm] = useState({
-    name: '',
-    phone: '',
-    businessName: '',
-    address: '',
-    city: '',
-    state: '',
-    pincode: '',
-    gstin: '',
-    logo: '',
+  const [profileForm, setProfileForm] = useState(() => ({
+    name: initUser?.name || '',
+    phone: initUser?.phone || initTenant?.phone || '',
+    businessName: initTenant?.businessName || '',
+    address: initTenant?.address || '',
+    city: initTenant?.city || '',
+    state: initTenant?.state || '',
+    pincode: initTenant?.pincode || '',
+    gstin: initTenant?.gstin || '',
+    logo: initTenant?.logo || '',
     password: '',
-  });
+  }));
 
-  // Fetch full profile and store details
+  // Fetch full profile and store details quietly in background
   const loadData = async () => {
-    setLoading(true);
+    if (!initUser) setLoading(true);
     try {
-      const profRes = await api.get('/auth/profile');
+      const isStaffLocal = localUser?.role === 'STAFF';
+      const [profRes, billRes] = await Promise.all([
+        api.get('/auth/profile'),
+        isStaffLocal ? Promise.resolve(null) : api.get('/admin/bill-settings').catch(() => null),
+      ]);
 
       if (profRes.data?.success) {
         const { user, tenant } = profRes.data.data;
@@ -75,6 +88,9 @@ export default function StoreProfile() {
           logo: tenant?.logo || '',
           password: '',
         });
+      }
+      if (billRes?.data?.data) {
+        setBillSettings(billRes.data.data);
       }
     } catch (err) {
       console.error('Failed to load profile & settings:', err);
@@ -180,6 +196,7 @@ export default function StoreProfile() {
     });
     if (!confirmed) return;
 
+    clearAllApiCache();
     localStorage.removeItem('client_admin_token');
     localStorage.removeItem('client_admin_user');
     navigate('/login');
@@ -218,7 +235,38 @@ export default function StoreProfile() {
           </div>
         )}
 
-        {loading ? (
+        {!isEditingProfile && (
+          <div className="grid grid-cols-2 gap-1 bg-slate-200/75 p-1 rounded-2xl text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setActiveTab('PROFILE')}
+              className={`py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                activeTab === 'PROFILE'
+                  ? 'bg-white text-slate-900 shadow-sm font-black'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <User className="w-3.5 h-3.5" />
+              <span>{isStaff ? 'My Profile' : 'Store Profile'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('CATEGORIES')}
+              className={`py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                activeTab === 'CATEGORIES'
+                  ? 'bg-white text-slate-900 shadow-sm font-black'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Category Management</span>
+            </button>
+          </div>
+        )}
+
+        {!isEditingProfile && activeTab === 'CATEGORIES' ? (
+          <ProfileCategoriesTab />
+        ) : loading ? (
           <ProfileSkeleton />
         ) : (
           <div className="space-y-4">
@@ -614,6 +662,22 @@ export default function StoreProfile() {
                     </Link>
 
                     <Link
+                      to="/categories"
+                      className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                          <Layers className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">Category Management</p>
+                          <p className="text-[10px] text-slate-500">Add, edit or organize product categories</p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </Link>
+
+                    <Link
                       to="/help"
                       className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
                     >
@@ -630,10 +694,36 @@ export default function StoreProfile() {
                     </Link>
                   </div>
                 ) : (
-                  <div className="bg-white rounded-3xl p-4 border border-slate-200/90 shadow-sm space-y-2">
-                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider px-1 pb-1">
-                      Store Management Shortcuts
-                    </h3>
+                  <>
+                    {/* Authorized Digital Bill Signature (Optional, Auto-Detect) */}
+                    {billSettings && (
+                      <SignatureUploader
+                        settings={billSettings}
+                        onUpdated={(next) => setBillSettings((prev) => ({ ...(prev || {}), ...next }))}
+                      />
+                    )}
+
+                    <div className="bg-white rounded-3xl p-4 border border-slate-200/90 shadow-sm space-y-2">
+                      <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider px-1 pb-1">
+                        Store Management Shortcuts
+                      </h3>
+
+                      {/* 0. Category Management */}
+                      <Link
+                        to="/categories"
+                        className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                            <Layers className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-slate-900">Category Management</p>
+                            <p className="text-[10px] text-slate-500">Add, edit & organize product categories</p>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-slate-400" />
+                      </Link>
 
                     {/* 1. Store Employees */}
                     <Link
@@ -722,6 +812,22 @@ export default function StoreProfile() {
 
                     {/* 6. Help & Support Tickets */}
                     <Link
+                      to="/categories"
+                      className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                          <Layers className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">Category Management</p>
+                          <p className="text-[10px] text-slate-500">Add, edit or organize product categories</p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </Link>
+
+                    <Link
                       to="/help"
                       className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-100 transition-colors"
                     >
@@ -737,6 +843,7 @@ export default function StoreProfile() {
                       <ChevronRight className="w-4 h-4 text-slate-400" />
                     </Link>
                   </div>
+                  </>
                 )}
 
                 {/* Logout */}

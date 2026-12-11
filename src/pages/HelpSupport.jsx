@@ -16,7 +16,7 @@ import {
   Search,
   ShieldCheck,
 } from 'lucide-react';
-import api from '../services/api';
+import api, { readApiCache } from '../services/api';
 import { SkeletonBox } from '../components/Skeletons';
 
 const LEGACY_CATEGORY_LABELS = {
@@ -45,15 +45,17 @@ export default function HelpSupport() {
   const isStaff = user?.role === 'STAFF';
   const storeName = user?.tenant?.businessName || user?.name || 'My Store';
 
+  const initialTickets = readApiCache('/admin/tickets', { status: 'ALL' });
+  const initialTicketCats = readApiCache('/admin/tickets/categories');
   const [activeTab, setActiveTab] = useState('tickets'); // 'tickets' | 'new' | 'contact'
-  const [tickets, setTickets] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [tickets, setTickets] = useState(() => initialTickets?.data || []);
+  const [loading, setLoading] = useState(() => !initialTickets?.data);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
 
   // Dynamic problem categories from Super Admin
-  const [dynamicCategories, setDynamicCategories] = useState([]);
-  const [category, setCategory] = useState('');
+  const [dynamicCategories, setDynamicCategories] = useState(() => initialTicketCats?.data || []);
+  const [category, setCategory] = useState(() => initialTicketCats?.data?.[0]?.label || '');
   const [customCategory, setCustomCategory] = useState('');
 
   // New Ticket Form
@@ -88,7 +90,7 @@ export default function HelpSupport() {
   }, [fetchCategories]);
 
   const fetchTickets = useCallback(async () => {
-    setLoading(true);
+    if (tickets.length === 0 && !search.trim() && statusFilter === 'ALL') setLoading(true);
     try {
       const res = await api.get('/admin/tickets', {
         params: {

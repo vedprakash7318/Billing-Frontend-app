@@ -17,17 +17,19 @@ import {
   Check,
 } from 'lucide-react';
 import BarcodeScanner from '../components/BarcodeScanner';
-import api from '../services/api';
+import api, { readApiCache } from '../services/api';
 import { BillingInventorySkeleton } from '../components/Skeletons';
 import { toastSuccess, toastError, confirmDialog } from '../utils/alerts';
 
 export default function Billing() {
   const navigate = useNavigate();
-  const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
+  const initialProds = readApiCache('/admin/products', { limit: 150, status: 'active' });
+  const initialCats = readApiCache('/admin/categories');
+  const [products, setProducts] = useState(() => initialProds?.data || []);
+  const [categories, setCategories] = useState(() => initialCats?.data || []);
   const [selectedCat, setSelectedCat] = useState('ALL');
   const [search, setSearch] = useState('');
-  const [loadingProds, setLoadingProds] = useState(true);
+  const [loadingProds, setLoadingProds] = useState(() => !initialProds?.data);
   const [showScanner, setShowScanner] = useState(false);
 
   const [cart, setCart] = useState(() => {
@@ -47,7 +49,7 @@ export default function Billing() {
   // Load products & categories for instant client-side filtering
   useEffect(() => {
     Promise.all([
-      api.get('/admin/products?limit=150&status=active'),
+      api.get('/admin/products', { params: { limit: 150, status: 'active' } }),
       api.get('/admin/categories'),
     ])
       .then(([prodRes, catRes]) => {

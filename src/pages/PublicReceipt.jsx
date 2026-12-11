@@ -4,6 +4,7 @@ import axios from 'axios';
 import { Printer, CheckCircle2, AlertCircle, Download } from 'lucide-react';
 import { downloadInvoicePdf } from '../utils/pdfGenerator';
 import { printThermalReceipt } from '../utils/thermalPrint';
+import ReceiptSignatureBlock from '../components/ReceiptSignatureBlock';
 
 export default function PublicReceipt() {
   const { shopSlug, billSlug } = useParams();
@@ -189,13 +190,7 @@ export default function PublicReceipt() {
               {snap.termsAndConditions}
             </div>
           )}
-          {snap.showSignatory && (
-            <div className="pt-3 text-right">
-              <p className="border-t border-slate-400 inline-block px-3 text-[9px] font-bold text-slate-700">
-                {snap.authorizedSignatoryText || 'Authorized Signatory'}
-              </p>
-            </div>
-          )}
+          <ReceiptSignatureBlock snapshot={snap} />
           <p className="text-[9px] text-slate-400 pt-2 border-t border-dotted border-slate-200">
             Powered by DigiCoders
           </p>

@@ -10,17 +10,18 @@ import {
   Package,
   FolderOpen,
 } from 'lucide-react';
-import api from '../services/api';
+import api, { readApiCache } from '../services/api';
 import { confirmDialog, toastSuccess, toastError } from '../utils/alerts';
 import { CategoriesSkeleton } from '../components/Skeletons';
 
 export default function Categories() {
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialCached = readApiCache('/admin/categories', null);
+  const [categories, setCategories] = useState(() => initialCached?.data || []);
+  const [loading, setLoading] = useState(() => !initialCached?.data);
   const [search, setSearch] = useState('');
 
   const fetchCategories = async () => {
-    setLoading(true);
+    if (categories.length === 0) setLoading(true);
     try {
       const res = await api.get('/admin/categories', { params: { search: search.trim() } });
       if (res.data?.success) {

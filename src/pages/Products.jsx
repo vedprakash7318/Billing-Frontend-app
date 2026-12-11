@@ -13,17 +13,21 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import api from '../services/api';
+import api, { readApiCache } from '../services/api';
 import { toastSuccess, toastError } from '../utils/alerts';
 import { ProductsSkeleton } from '../components/Skeletons';
 
 export default function Products() {
-  const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
+  const initialProds = readApiCache('/admin/products', { page: 1, limit: 10, categoryId: 'ALL' });
+  const initialCats = readApiCache('/admin/categories');
+  const [products, setProducts] = useState(() => initialProds?.data || []);
+  const [categories, setCategories] = useState(() => initialCats?.data || []);
   const [selectedCat, setSelectedCat] = useState('ALL');
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
+  const [loading, setLoading] = useState(() => !initialProds?.data);
+  const [pagination, setPagination] = useState(
+    () => initialProds?.pagination || { page: 1, limit: 10, total: 0, totalPages: 1 }
+  );
 
   // Load categories for filter bar
   useEffect(() => {
@@ -33,7 +37,7 @@ export default function Products() {
   }, []);
 
   const fetchProducts = useCallback(async () => {
-    setLoading(true);
+    if (products.length === 0 && !search.trim()) setLoading(true);
     try {
       const res = await api.get('/admin/products', {
         params: {

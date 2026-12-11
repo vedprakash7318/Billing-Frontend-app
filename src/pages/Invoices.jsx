@@ -14,22 +14,26 @@ import {
   MessageCircle,
   Send,
 } from 'lucide-react';
-import api, { getPublicWebOrigin } from '../services/api';
+import api, { getPublicWebOrigin, readApiCache } from '../services/api';
 import { downloadInvoicePdf } from '../utils/pdfGenerator';
 import { printThermalReceipt } from '../utils/thermalPrint';
 import { InvoicesSkeleton } from '../components/Skeletons';
+import ReceiptSignatureBlock from '../components/ReceiptSignatureBlock';
 
 export default function Invoices() {
   const currentUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
   const isStaff = currentUser?.role === 'STAFF';
-  const [invoices, setInvoices] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialInv = readApiCache('/admin/invoices', { page: 1, limit: 15 });
+  const [invoices, setInvoices] = useState(() => initialInv?.data || []);
+  const [loading, setLoading] = useState(() => !initialInv?.data);
   const [search, setSearch] = useState('');
-  const [pagination, setPagination] = useState({ page: 1, limit: 15, total: 0, totalPages: 1 });
+  const [pagination, setPagination] = useState(
+    () => initialInv?.pagination || { page: 1, limit: 15, total: 0, totalPages: 1 }
+  );
   const [selectedInvoice, setSelectedInvoice] = useState(null);
 
   const fetchInvoices = async () => {
-    setLoading(true);
+    if (invoices.length === 0 && !search.trim()) setLoading(true);
     try {
       const res = await api.get('/admin/invoices', {
         params: { page: pagination.page, limit: pagination.limit, search: search.trim() },
@@ -405,13 +409,7 @@ export default function Invoices() {
                       {selectedInvoice.billSnapshot?.termsAndConditions}
                     </div>
                   )}
-                  {selectedInvoice.billSnapshot?.showSignatory && (
-                    <div className="pt-3 text-right">
-                      <p className="border-t border-slate-400 inline-block px-3 text-[9px] font-bold text-slate-700">
-                        {selectedInvoice.billSnapshot?.authorizedSignatoryText || 'Authorized Signatory'}
-                      </p>
-                    </div>
-                  )}
+                  <ReceiptSignatureBlock snapshot={selectedInvoice.billSnapshot} />
                 </div>
               </div>
 

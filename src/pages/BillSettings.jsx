@@ -8,16 +8,19 @@ import {
   Store,
   FileText,
 } from 'lucide-react';
-import api from '../services/api';
+import api, { readApiCache } from '../services/api';
 import { toastSuccess, toastError } from '../utils/alerts';
 import { printThermalReceipt } from '../utils/thermalPrint';
+import SignatureUploader from '../components/SignatureUploader';
+import ReceiptSignatureBlock from '../components/ReceiptSignatureBlock';
 
 export default function BillSettings() {
-  const [loading, setLoading] = useState(true);
+  const cachedBill = readApiCache('/admin/bill-settings')?.data;
+  const [loading, setLoading] = useState(() => !cachedBill);
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState('HEADER'); // 'HEADER' | 'FOOTER' | 'PREVIEW'
 
-  const [settings, setSettings] = useState({
+  const [settings, setSettings] = useState(() => ({
     headerTitle: 'TAX INVOICE',
     businessName: '',
     tagline: '',
@@ -33,8 +36,11 @@ export default function BillSettings() {
     upiId: '',
     authorizedSignatoryText: 'Authorized Signatory',
     showSignatory: true,
+    signatureUrl: '',
+    showSignatureImage: true,
     paperSize: 'THERMAL_80MM',
-  });
+    ...(cachedBill || {}),
+  }));
 
   const fetchSettings = async () => {
     try {
@@ -294,7 +300,22 @@ export default function BillSettings() {
                       placeholder="Authorized Signatory"
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:border-emerald-500"
                     />
+                    <label className="flex items-center gap-2 mt-2 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={settings.showSignatory !== false}
+                        onChange={(e) => setSettings({ ...settings, showSignatory: e.target.checked })}
+                        className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>Show Signatory Block on Printed & Digital Bills</span>
+                    </label>
                   </div>
+
+                  {/* Optional Signature Auto-Detect & Upload */}
+                  <SignatureUploader
+                    settings={settings}
+                    onUpdated={(next) => setSettings((prev) => ({ ...prev, ...next }))}
+                  />
                 </div>
 
                 <button
@@ -390,6 +411,7 @@ export default function BillSettings() {
                         {settings.termsAndConditions}
                       </p>
                     )}
+                    <ReceiptSignatureBlock snapshot={settings} />
                   </div>
                 </div>
               </div>

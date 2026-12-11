@@ -14,7 +14,7 @@ import {
   BookOpen,
   Smartphone,
 } from 'lucide-react';
-import api from '../services/api';
+import api, { readApiCache } from '../services/api';
 import { confirmDialog } from '../utils/alerts';
 import { PaymentModesSkeleton } from '../components/Skeletons';
 
@@ -41,15 +41,17 @@ const ALL_SUGGESTIONS = [
 ];
 
 export default function PaymentModes() {
-  const [loading, setLoading] = useState(true);
-  const [paymentModes, setPaymentModes] = useState([]);
-  const [upiId, setUpiId] = useState('');
+  const initialModes = readApiCache('/admin/payment-modes');
+  const initialBill = readApiCache('/admin/bill-settings');
+  const [loading, setLoading] = useState(() => !initialModes?.data);
+  const [paymentModes, setPaymentModes] = useState(() => initialModes?.data || []);
+  const [upiId, setUpiId] = useState(() => initialBill?.data?.upiId || '');
   const [savingUpi, setSavingUpi] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   const loadPaymentData = async () => {
-    setLoading(true);
+    if (paymentModes.length === 0) setLoading(true);
     try {
       const [modesRes, billRes] = await Promise.all([
         api.get('/admin/payment-modes'),

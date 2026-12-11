@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppLayout from '../components/AppLayout';
+import ReceiptSignatureBlock from '../components/ReceiptSignatureBlock';
 import {
   Receipt,
   User,
@@ -907,13 +908,7 @@ export default function Checkout() {
                     {printedInvoice.billSnapshot?.termsAndConditions}
                   </div>
                 )}
-                {printedInvoice.billSnapshot?.showSignatory && (
-                  <div className="pt-3 text-right">
-                    <p className="border-t border-slate-400 inline-block px-3 text-[9px] font-bold text-slate-700">
-                      {printedInvoice.billSnapshot?.authorizedSignatoryText || 'Authorized Signatory'}
-                    </p>
-                  </div>
-                )}
+                <ReceiptSignatureBlock snapshot={printedInvoice.billSnapshot} />
               </div>
             </div>
 

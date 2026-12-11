@@ -25,37 +25,67 @@ import {
   Coins,
   X,
 } from 'lucide-react';
-import api from '../services/api';
+import api, { readApiCache } from '../services/api';
 import { confirmDialog, toastSuccess, toastError } from '../utils/alerts';
 
+function buildAutoPayState(payload) {
+  const ap = payload?.autoPay || {};
+  const isEn = Boolean(payload?.isAutoPayEnabled || ap.isEnabled);
+  return {
+    isEnabled: isEn,
+    status: ap.status || (isEn ? 'ACTIVE' : 'INACTIVE'),
+    mandateId: ap.mandateId || null,
+    razorpaySubscriptionId: ap.razorpaySubscriptionId || null,
+    method: ap.method || 'UPI',
+    authorizedAt: ap.authorizedAt || null,
+    failureReason: ap.failureReason || null,
+    planId: ap.planId || null,
+    planName: ap.planName || null,
+    amount: ap.amount ?? null,
+    cycle: ap.cycle || null,
+    canSetup: Boolean(ap.canSetup),
+    eligibilityCode: ap.eligibilityCode || null,
+    eligibilityReason: ap.eligibilityReason || 'AutoPay set karne ke liye pehle koi active paid subscription plan purchase karna zaroori hai.',
+    targetPlanName: ap.targetPlanName || null,
+    targetAmount: ap.targetAmount ?? null,
+    targetCycle: ap.targetCycle || null,
+    nextDebitDate: ap.nextDebitDate || null,
+  };
+}
+
 export default function SubscriptionPlans() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const cachedSub = readApiCache('/admin/subscription')?.data || null;
+  const [data, setData] = useState(() => cachedSub);
+  const [loading, setLoading] = useState(() => !cachedSub);
   const [activatingId, setActivatingId] = useState(null);
   const [rechargingId, setRechargingId] = useState(null);
   const [boosterTab, setBoosterTab] = useState('ALL'); // ALL | SMS | WHATSAPP
-  const [autoPay, setAutoPay] = useState(false);
+  const [autoPay, setAutoPay] = useState(() => Boolean(cachedSub?.isAutoPayEnabled || cachedSub?.autoPay?.isEnabled));
   const [autoPayConsent, setAutoPayConsent] = useState(false);
-  const [autoPayInfo, setAutoPayInfo] = useState({
-    isEnabled: false,
-    status: 'INACTIVE',
-    mandateId: null,
-    razorpaySubscriptionId: null,
-    method: 'UPI',
-    authorizedAt: null,
-    failureReason: null,
-    planId: null,
-    planName: null,
-    amount: null,
-    cycle: null,
-    canSetup: false,
-    eligibilityCode: 'NO_ACTIVE_SUBSCRIPTION',
-    eligibilityReason: 'AutoPay set karne ke liye pehle koi active paid subscription plan purchase karna zaroori hai.',
-    targetPlanName: null,
-    targetAmount: null,
-    targetCycle: null,
-    nextDebitDate: null,
-  });
+  const [autoPayInfo, setAutoPayInfo] = useState(() =>
+    cachedSub
+      ? buildAutoPayState(cachedSub)
+      : {
+          isEnabled: false,
+          status: 'INACTIVE',
+          mandateId: null,
+          razorpaySubscriptionId: null,
+          method: 'UPI',
+          authorizedAt: null,
+          failureReason: null,
+          planId: null,
+          planName: null,
+          amount: null,
+          cycle: null,
+          canSetup: false,
+          eligibilityCode: 'NO_ACTIVE_SUBSCRIPTION',
+          eligibilityReason: 'AutoPay set karne ke liye pehle koi active paid subscription plan purchase karna zaroori hai.',
+          targetPlanName: null,
+          targetAmount: null,
+          targetCycle: null,
+          nextDebitDate: null,
+        }
+  );
   const [togglingAutoPay, setTogglingAutoPay] = useState(false);
   const [statusAlert, setStatusAlert] = useState(null); // { type: 'success' | 'error', text: string }
 
@@ -85,7 +115,7 @@ export default function SubscriptionPlans() {
   };
 
   const fetchSubscription = async () => {
-    setLoading(true);
+    if (!data) setLoading(true);
     try {
       const res = await api.get('/admin/subscription');
       if (res.data?.success) {

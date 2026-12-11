@@ -15,12 +15,14 @@ import {
   ArrowRight,
   UserCheck,
 } from 'lucide-react';
-import api from '../services/api';
+import api, { readApiCache, prefetchCommonRoutes } from '../services/api';
 import { DashboardSkeleton } from '../components/Skeletons';
 
 export default function Dashboard() {
-  const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const currentUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
+  const initialStats = readApiCache('/admin/stats');
+  const [stats, setStats] = useState(() => initialStats?.data || null);
+  const [loading, setLoading] = useState(() => !initialStats?.data);
   const [timeframe, setTimeframe] = useState('day'); // 'day' | 'week' | 'month' | 'year'
   const [metricType, setMetricType] = useState('sales'); // 'sales' | 'count' | 'profit'
   const [hoveredPoint, setHoveredPoint] = useState(null);
@@ -39,10 +41,10 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
-    fetchStats();
+    fetchStats().finally(() => {
+      prefetchCommonRoutes(currentUser?.role === 'STAFF');
+    });
   }, []);
-
-  const currentUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
   const isStaff = currentUser?.role === 'STAFF' || Boolean(stats?.isStaffView);
   const store = stats?.store || {
     name: currentUser?.tenant?.businessName || 'Dashboard',
