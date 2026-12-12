@@ -53,6 +53,14 @@ function buildAutoPayState(payload) {
   };
 }
 
+function formatRazorpayFailureMessage(rawDesc, rupeeAmount) {
+  const base = rawDesc || 'Payment was unsuccessful or cancelled.';
+  if (base.toLowerCase().includes('maximum amount')) {
+    return `${base} (₹${rupeeAmount || ''} aapke Razorpay Live account ya UPI bank ki per-transaction limit se zyada hai. Razorpay Dashboard -> Account & Settings -> Transaction Limits check karein.)`;
+  }
+  return base;
+}
+
 export default function SubscriptionPlans() {
   const cachedSub = readApiCache('/admin/subscription')?.data || null;
   const [data, setData] = useState(() => cachedSub);
@@ -265,7 +273,10 @@ export default function SubscriptionPlans() {
 
       const rzpInstance = new window.Razorpay(options);
       rzpInstance.on('payment.failed', function (resp) {
-        const msg = resp.error?.description || 'UPI AutoPay authorization was cancelled or failed.';
+        const msg = formatRazorpayFailureMessage(
+          resp.error?.description || 'UPI AutoPay authorization was cancelled or failed.',
+          confirmedAmount
+        );
         toastError(msg);
         showStatusAlert('error', msg);
         setTogglingAutoPay(false);
@@ -438,7 +449,10 @@ export default function SubscriptionPlans() {
 
       const rzpInstance = new window.Razorpay(options);
       rzpInstance.on('payment.failed', function (resp) {
-        const msg = resp.error?.description || 'Payment was unsuccessful or cancelled.';
+        const msg = formatRazorpayFailureMessage(
+          resp.error?.description || 'Payment was unsuccessful or cancelled.',
+          plan.price
+        );
         toastError(msg);
         showStatusAlert('error', msg);
         setActivatingId(null);

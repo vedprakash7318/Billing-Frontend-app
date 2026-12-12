@@ -53,8 +53,16 @@ export default function HelpSupport() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
 
-  // Dynamic problem categories from Super Admin
+  // Dynamic problem categories + Support team contact details from Super Admin
   const [dynamicCategories, setDynamicCategories] = useState(() => initialTicketCats?.data || []);
+  const [supportContact, setSupportContact] = useState(
+    () =>
+      initialTicketCats?.supportContact || {
+        whatsappNumber: '',
+        callNumber: '',
+        email: 'support@billingpos.com',
+      }
+  );
   const [category, setCategory] = useState(() => initialTicketCats?.data?.[0]?.label || '');
   const [customCategory, setCustomCategory] = useState('');
 
@@ -70,6 +78,9 @@ export default function HelpSupport() {
       if (res.data?.success && Array.isArray(res.data.data)) {
         const list = res.data.data;
         setDynamicCategories(list);
+        if (res.data.supportContact) {
+          setSupportContact(res.data.supportContact);
+        }
         if (list.length > 0) {
           setCategory((prev) => prev || list[0].label);
         } else {
@@ -548,55 +559,90 @@ export default function HelpSupport() {
                 Contact Support
               </h3>
 
-              <a
-                href="https://wa.me/919876543210?text=Hello%20Support,%20I%20need%20help%20with%20my%20Billing%20POS"
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center justify-between p-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 transition-all"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                    <MessageCircle className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-900">WhatsApp Live Chat</p>
-                    <p className="text-[11px] text-slate-500">Instant answers from our technical team</p>
-                  </div>
-                </div>
-                <ExternalLink className="w-4 h-4 text-emerald-700 shrink-0" />
-              </a>
+              {(() => {
+                const rawWa = String(supportContact?.whatsappNumber || '').replace(/\D/g, '');
+                const waNumber = rawWa ? (rawWa.length === 10 ? `91${rawWa}` : rawWa) : '';
+                const callNumber = (supportContact?.callNumber || '').trim();
+                const supportEmail = (supportContact?.email || 'support@billingpos.com').trim();
 
-              <a
-                href="tel:+919876543210"
-                className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 transition-all"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
-                    <Phone className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-900">Phone Support</p>
-                    <p className="text-[11px] text-slate-500">Mon - Sat (9:00 AM - 8:00 PM)</p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-              </a>
+                return (
+                  <>
+                    {waNumber ? (
+                      <a
+                        href={`https://wa.me/${waNumber}?text=${encodeURIComponent(
+                          `Hello Support, Store "${storeName}" ko Billing POS me help chahiye.`
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center justify-between p-3 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 transition-all"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                            <MessageCircle className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-slate-900">WhatsApp Live Chat</p>
+                            <p className="text-[11px] text-slate-600 font-mono">
+                              +{waNumber} • Instant team support
+                            </p>
+                          </div>
+                        </div>
+                        <ExternalLink className="w-4 h-4 text-emerald-700 shrink-0" />
+                      </a>
+                    ) : (
+                      <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 text-slate-500 border border-slate-200">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                            <MessageCircle className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-slate-700">WhatsApp Live Chat</p>
+                            <p className="text-[11px] text-slate-400">
+                              Raise a support token above or contact Super Admin
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
-              <a
-                href="mailto:support@billingpos.com"
-                className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 transition-all"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
-                    <Mail className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-900">Email Support</p>
-                    <p className="text-[11px] text-slate-500">support@billingpos.com</p>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-              </a>
+                    {callNumber ? (
+                      <a
+                        href={`tel:${callNumber.replace(/\s+/g, '')}`}
+                        className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 transition-all"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                            <Phone className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-slate-900">Phone Support</p>
+                            <p className="text-[11px] text-slate-600 font-mono">{callNumber}</p>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                      </a>
+                    ) : null}
+
+                    {supportEmail && (
+                      <a
+                        href={`mailto:${supportEmail}`}
+                        className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 transition-all"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                            <Mail className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-slate-900">Email Support</p>
+                            <p className="text-[11px] text-slate-500">{supportEmail}</p>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                      </a>
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             <div className="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-xs space-y-3">
