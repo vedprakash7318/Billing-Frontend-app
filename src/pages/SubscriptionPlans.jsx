@@ -214,7 +214,7 @@ export default function SubscriptionPlans() {
         name: store?.name || 'BillFlow Store',
         description:
           mode === 'SUBSCRIPTION'
-            ? `UPI AutoPay: ${plan?.name || autoPayInfo.targetPlanName || 'Subscription'} (₹${confirmedAmount}${confirmedCycle ? ` • ${confirmedCycle}` : ''})`
+            ? `UPI AutoPay ₹1 Verification (${plan?.name || autoPayInfo.targetPlanName || 'Subscription'} • Next: ₹${confirmedAmount}${confirmedCycle ? ` • ${confirmedCycle}` : ''})`
             : `UPI AutoPay ₹1 Verification (${plan?.name || autoPayInfo.targetPlanName || 'Subscription'} • Next: ₹${confirmedAmount})`,
         image: 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png',
         prefill: {
