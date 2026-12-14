@@ -233,8 +233,10 @@ export default function SubscriptionPlans() {
         handler: async (response) => {
           try {
             const verifyRes = await api.post('/admin/subscription/verify-autopay-mandate', {
-              razorpay_subscription_id: response.razorpay_subscription_id,
-              razorpay_order_id: response.razorpay_order_id,
+              razorpay_subscription_id: response.razorpay_subscription_id || subscriptionId,
+              subscriptionId,
+              razorpay_order_id: response.razorpay_order_id || orderId,
+              orderId,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
               method: 'UPI (Google Pay / PhonePe)',
