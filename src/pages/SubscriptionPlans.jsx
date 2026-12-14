@@ -210,9 +210,12 @@ export default function SubscriptionPlans() {
       const confirmedAmount = displayAmount ?? plan?.price ?? autoPayInfo.targetAmount;
       const confirmedCycle = cycleLabel || autoPayInfo.targetCycle || '';
       const options = {
-        key: keyId || import.meta.env.VITE_RAZORPAY_KEY_ID || 'rzp_live_HGCsLV5PjSYo8F',
+        key: keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
         name: store?.name || 'BillFlow Store',
-        description: `UPI AutoPay: ${plan?.name || autoPayInfo.targetPlanName || 'Subscription'} (₹${confirmedAmount}${confirmedCycle ? ` • ${confirmedCycle}` : ''})`,
+        description:
+          mode === 'SUBSCRIPTION'
+            ? `UPI AutoPay: ${plan?.name || autoPayInfo.targetPlanName || 'Subscription'} (₹${confirmedAmount}${confirmedCycle ? ` • ${confirmedCycle}` : ''})`
+            : `UPI AutoPay ₹1 Verification (${plan?.name || autoPayInfo.targetPlanName || 'Subscription'} • Next: ₹${confirmedAmount})`,
         image: 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png',
         prefill: {
           name: store?.name || 'Store Merchant',
