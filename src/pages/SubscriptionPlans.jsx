@@ -114,6 +114,11 @@ export default function SubscriptionPlans() {
         const storedUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
         if (storedUser?.tenant) {
           storedUser.tenant.currentSubscription = liveSub;
+          storedUser.tenant.isAutoPayEnabled = Boolean(
+            payload?.isAutoPayEnabled || payload?.autoPay?.isEnabled || liveSub.isAutoPayEnabled
+          );
+          storedUser.tenant.autoPayStatus =
+            payload?.autoPay?.status || liveSub.autoPayStatus || (storedUser.tenant.isAutoPayEnabled ? 'ACTIVE' : 'INACTIVE');
           storedUser.tenant.status = liveSub.status === 'EXPIRED' ? 'EXPIRED' : 'ACTIVE';
           localStorage.setItem('client_admin_user', JSON.stringify(storedUser));
         }
@@ -558,7 +563,15 @@ export default function SubscriptionPlans() {
   const current = data?.currentSubscription;
   const isTrial = current?.status === 'TRIAL' || current?.paymentStatus === 'FREE' || current?.planType === 'FREE_TRIAL';
   const daysRemaining = typeof data?.daysRemaining === 'number' ? data.daysRemaining : (current?.daysRemaining ?? null);
-  const isExpired = current?.status === 'EXPIRED' || (daysRemaining !== null && daysRemaining <= 0);
+  const isAutoPayProtected = Boolean(
+    current?.isAutoPayProtected ||
+      ((data?.isAutoPayEnabled || autoPayInfo.isEnabled || autoPayInfo.status === 'ACTIVE') &&
+        autoPayInfo.status !== 'CANCELLED' &&
+        autoPayInfo.status !== 'PAYMENT_FAILED')
+  );
+  const isExpired =
+    !isAutoPayProtected &&
+    (Boolean(current?.isExpired) || current?.status === 'EXPIRED' || (daysRemaining !== null && daysRemaining <= 0));
   const hasActivePaidPlan = Boolean(current && current.status === 'ACTIVE' && !isTrial && !isExpired);
   // Merchants can ALWAYS renew, add days, or upgrade; existing days stack cleanly!
   const isRenewalAllowed = true;
@@ -652,14 +665,21 @@ export default function SubscriptionPlans() {
 
                 {typeof daysRemaining === 'number' && (
                   <span
-                    className={`text-xs font-black font-mono px-2.5 py-1 rounded-full border ${daysRemaining > 7
-                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                        : daysRemaining > 0
-                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse'
-                          : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                    className={`text-xs font-black font-mono px-2.5 py-1 rounded-full border ${
+                      isAutoPayProtected && daysRemaining <= 0
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                        : daysRemaining > 7
+                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                          : daysRemaining > 0
+                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse'
+                            : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
                       }`}
                   >
-                    {daysRemaining > 0 ? stackedDisplay : 'Expired'}
+                    {daysRemaining > 0
+                      ? stackedDisplay
+                      : isAutoPayProtected
+                        ? 'AutoPay Active'
+                        : 'Expired'}
                   </span>
                 )}
               </div>

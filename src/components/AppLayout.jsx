@@ -16,6 +16,7 @@ import {
   User,
 } from 'lucide-react';
 import api from '../services/api';
+import { hasAutoPayProtection, isTenantSubscriptionExpired } from '../utils/subscriptionStatus';
 
 export default function AppLayout({
   children,
@@ -76,6 +77,11 @@ export default function AppLayout({
             const storedUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
             if (storedUser?.tenant) {
               storedUser.tenant.currentSubscription = liveSub;
+              storedUser.tenant.isAutoPayEnabled = Boolean(
+                res.data?.data?.isAutoPayEnabled || res.data?.data?.autoPay?.isEnabled || liveSub.isAutoPayEnabled
+              );
+              storedUser.tenant.autoPayStatus =
+                res.data?.data?.autoPay?.status || liveSub.autoPayStatus || (storedUser.tenant.isAutoPayEnabled ? 'ACTIVE' : 'INACTIVE');
               storedUser.tenant.status = liveSub.status === 'EXPIRED' ? 'EXPIRED' : 'ACTIVE';
               localStorage.setItem('client_admin_user', JSON.stringify(storedUser));
             }
@@ -118,19 +124,22 @@ export default function AppLayout({
       }
     }
 
-    const liveStatus = sub.status;
-    const isExpired =
-      Boolean(sub.isExpired) ||
-      liveStatus === 'EXPIRED' ||
-      (subData ? false : user?.tenant?.status === 'EXPIRED') ||
-      (endDate && endDate < now) ||
-      (typeof daysLeft === 'number' && daysLeft <= 0);
+    const isProtected = hasAutoPayProtection(sub, user?.tenant);
+    const isExpired = isTenantSubscriptionExpired(sub, user?.tenant, Boolean(subData));
 
     if (isExpired) {
       return {
         text: 'Expire',
         className: 'bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100',
         dot: 'bg-rose-500',
+      };
+    }
+
+    if (isProtected && ((endDate && endDate <= now) || (typeof daysLeft === 'number' && daysLeft <= 0))) {
+      return {
+        text: 'AutoPay On',
+        className: 'bg-emerald-50 text-emerald-700 border-emerald-200/90 hover:bg-emerald-100',
+        dot: 'bg-emerald-500',
       };
     }
 
@@ -151,15 +160,9 @@ export default function AppLayout({
 
   const subBadge = getSubBadge();
 
-  // Check if store subscription is expired (prefer live subData over stale localStorage)
+  // Check if store subscription is expired (prefer live subData over stale localStorage; AutoPay ON never pauses billing)
   const liveSub = subData || currentSub;
-  const now = new Date();
-  const isSubscriptionExpired =
-    !liveSub ||
-    Boolean(liveSub?.isExpired) ||
-    liveSub?.status === 'EXPIRED' ||
-    (subData ? false : user?.tenant?.status === 'EXPIRED') ||
-    (liveSub?.endDate && new Date(liveSub.endDate) < now);
+  const isSubscriptionExpired = isTenantSubscriptionExpired(liveSub, user?.tenant, Boolean(subData));
 
   // Read current cart count from localStorage
   const [cartCount, setCartCount] = useState(0);

@@ -4,6 +4,7 @@ import AppLayout from '../components/AppLayout';
 import { Layers, Save, AlertCircle } from 'lucide-react';
 import api from '../services/api';
 import { toastSuccess, toastError } from '../utils/alerts';
+import { isTenantSubscriptionExpired } from '../utils/subscriptionStatus';
 import { FormSkeleton } from '../components/Skeletons';
 
 export default function CategoryForm() {
@@ -43,11 +44,7 @@ export default function CategoryForm() {
     if (!isEditing) {
       const user = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
       const currentSub = user?.tenant?.currentSubscription;
-      const isExpired =
-        !currentSub ||
-        currentSub.status === 'EXPIRED' ||
-        user?.tenant?.status === 'EXPIRED' ||
-        (currentSub.endDate && new Date(currentSub.endDate) < new Date());
+      const isExpired = isTenantSubscriptionExpired(currentSub, user?.tenant);
 
       if (isExpired) {
         setError('Subscription expired! Please renew or activate a plan to add categories.');

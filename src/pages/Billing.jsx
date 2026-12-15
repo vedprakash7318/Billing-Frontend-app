@@ -20,6 +20,7 @@ import BarcodeScanner from '../components/BarcodeScanner';
 import api, { readApiCache } from '../services/api';
 import { BillingInventorySkeleton } from '../components/Skeletons';
 import { toastSuccess, toastError, confirmDialog } from '../utils/alerts';
+import { isTenantSubscriptionExpired } from '../utils/subscriptionStatus';
 
 export default function Billing() {
   const navigate = useNavigate();
@@ -163,11 +164,7 @@ export default function Billing() {
 
   const user = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
   const currentSub = user?.tenant?.currentSubscription;
-  const isSubscriptionExpired =
-    !currentSub ||
-    currentSub.status === 'EXPIRED' ||
-    user?.tenant?.status === 'EXPIRED' ||
-    (currentSub.endDate && new Date(currentSub.endDate) < new Date());
+  const isSubscriptionExpired = isTenantSubscriptionExpired(currentSub, user?.tenant);
 
   const handleProceedToCheckout = () => {
     if (isSubscriptionExpired) {
