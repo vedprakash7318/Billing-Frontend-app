@@ -666,7 +666,7 @@ export default function SubscriptionPlans() {
                 {typeof daysRemaining === 'number' && (
                   <span
                     className={`text-xs font-black font-mono px-2.5 py-1 rounded-full border ${
-                      isAutoPayProtected && daysRemaining <= 0
+                      isAutoPayProtected
                         ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
                         : daysRemaining > 7
                           ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
@@ -675,10 +675,10 @@ export default function SubscriptionPlans() {
                             : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
                       }`}
                   >
-                    {daysRemaining > 0
-                      ? stackedDisplay
-                      : isAutoPayProtected
-                        ? 'AutoPay Active'
+                    {isAutoPayProtected
+                      ? (daysRemaining > 0 ? `AutoPay On • ${stackedDisplay}` : 'AutoPay Active')
+                      : daysRemaining > 0
+                        ? stackedDisplay
                         : 'Expired'}
                   </span>
                 )}
@@ -879,21 +879,37 @@ export default function SubscriptionPlans() {
                                 </div>
                               )}
 
-                              {/* Expiry Warning Banner (Shown only when 7 or fewer days left) */}
+                              {/* Renewal / Expiry Status Banner (Hidden warning when AutoPay is Active!) */}
                               {hasActivePaidPlan && daysRemaining !== null && daysRemaining <= 7 && (
-                                <div className="p-4 bg-amber-500/15 border border-amber-500/30 text-amber-950 rounded-3xl flex items-start gap-3 shadow-xs">
-                                  <div className="w-9 h-9 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 mt-0.5 animate-pulse">
-                                    <Zap className="w-4 h-4 fill-white" />
+                                isAutoPayProtected ? (
+                                  <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-950 rounded-3xl flex items-start gap-3 shadow-xs">
+                                    <div className="w-9 h-9 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                                      <CheckCircle2 className="w-4 h-4" />
+                                    </div>
+                                    <div>
+                                      <h4 className="text-xs font-black text-emerald-950">
+                                        AutoPay Active • Automatic Renewal Scheduled
+                                      </h4>
+                                      <p className="text-[11px] text-emerald-800 mt-0.5 leading-relaxed font-medium">
+                                        Manual renew ki zaroorat nahi hai — current cycle ({daysRemaining} {daysRemaining === 1 ? 'din' : 'din'} remaining) khatam hone se pehle hi ₹{Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} automatic renew ho jayega.
+                                      </p>
+                                    </div>
                                   </div>
-                                  <div>
-                                    <h4 className="text-xs font-bold text-amber-950">
-                                      ⚡ Expiry Near ({daysRemaining} {daysRemaining === 1 ? 'Din Bacha Hai' : 'Din Bache Hain'})
-                                    </h4>
-                                    <p className="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
-                                      Aapka plan jald expire hone wala hai. Abhi renew karein taaki billing uninterrupted chale. Bache hue din naye plan ke saath add ho jayenge!
-                                    </p>
+                                ) : (
+                                  <div className="p-4 bg-amber-500/15 border border-amber-500/30 text-amber-950 rounded-3xl flex items-start gap-3 shadow-xs">
+                                    <div className="w-9 h-9 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 mt-0.5 animate-pulse">
+                                      <Zap className="w-4 h-4 fill-white" />
+                                    </div>
+                                    <div>
+                                      <h4 className="text-xs font-bold text-amber-950">
+                                        ⚡ Expiry Near ({daysRemaining} {daysRemaining === 1 ? 'Din Bacha Hai' : 'Din Bache Hain'})
+                                      </h4>
+                                      <p className="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
+                                        Aapka plan jald expire hone wala hai. Abhi renew karein taaki billing uninterrupted chale. Bache hue din naye plan ke saath add ho jayenge!
+                                      </p>
+                                    </div>
                                   </div>
-                                </div>
+                                )
                               )}
 
                               {/* UPI AutoPay & Recurring Mandate Card (Paid Subscription Only) */}

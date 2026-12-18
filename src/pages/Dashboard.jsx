@@ -566,8 +566,8 @@ export default function Dashboard() {
         /* ==================== STORE ADMIN EXECUTIVE DASHBOARD ==================== */
         <div className="space-y-3.5 pb-6">
 
-        {/* 1. SUBSCRIPTION EXPIRY ALERT (ONLY IF <= 10 DAYS) */}
-        {sub?.isExpiringSoon && (
+        {/* 1. SUBSCRIPTION EXPIRY ALERT (ONLY IF <= 10 DAYS & AUTOPAY IS NOT ACTIVE) */}
+        {sub?.isExpiringSoon && !sub?.isAutoPayProtected && !sub?.isAutoPayEnabled && !(currentUser?.tenant?.isAutoPayEnabled && currentUser?.tenant?.autoPayStatus === 'ACTIVE') && (
           <div className="bg-amber-500/10 border border-amber-500/40 rounded-2xl p-3 flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">

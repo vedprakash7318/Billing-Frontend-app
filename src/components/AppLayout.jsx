@@ -135,7 +135,7 @@ export default function AppLayout({
       };
     }
 
-    if (isProtected && ((endDate && endDate <= now) || (typeof daysLeft === 'number' && daysLeft <= 0))) {
+    if (isProtected) {
       return {
         text: 'AutoPay On',
         className: 'bg-emerald-50 text-emerald-700 border-emerald-200/90 hover:bg-emerald-100',
