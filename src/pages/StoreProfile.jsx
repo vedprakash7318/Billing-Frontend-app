@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import AppLayout from '../components/AppLayout';
 import {
@@ -21,9 +21,11 @@ import {
   Phone,
   Mail,
   Layers,
+  Upload,
+  Trash2,
 } from 'lucide-react';
-import api, { readApiCache, clearAllApiCache } from '../services/api';
-import { confirmDialog } from '../utils/alerts';
+import api, { readApiCache, clearAllApiCache, resolveAssetUrl } from '../services/api';
+import { confirmDialog, toastSuccess, toastError } from '../utils/alerts';
 import { ProfileSkeleton } from '../components/Skeletons';
 import ProfileCategoriesTab from '../components/ProfileCategoriesTab';
 
@@ -39,6 +41,9 @@ export default function StoreProfile() {
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const logoInputRef = useRef(null);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [removingLogo, setRemovingLogo] = useState(false);
   const [activeTab, setActiveTab] = useState('PROFILE'); // 'PROFILE' | 'CATEGORIES'
 
   // Profile data pre-hydrated immediately from cache/localStorage
@@ -161,6 +166,11 @@ export default function StoreProfile() {
         localStorage.setItem('client_admin_user', JSON.stringify(updatedLocal));
 
         setProfileForm((prev) => ({ ...prev, password: '' }));
+        toastSuccess(
+          isStaff
+            ? 'Your personal profile updated successfully!'
+            : 'Profile & Store details updated successfully!'
+        );
         setSuccessMsg(
           isStaff
             ? 'Your personal profile updated successfully!'
@@ -175,6 +185,73 @@ export default function StoreProfile() {
       setErrorMsg(err.response?.data?.error || err.message || 'Error updating profile');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const syncLogoState = (nextLogoUrl, updatedTenant = null) => {
+    setProfileForm((prev) => ({ ...prev, logo: nextLogoUrl || '' }));
+    setProfileData((prev) => ({
+      ...prev,
+      tenant: updatedTenant || { ...(prev.tenant || {}), logo: nextLogoUrl || '' },
+    }));
+    try {
+      const storedUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
+      if (storedUser?.tenant) {
+        storedUser.tenant = updatedTenant
+          ? { ...storedUser.tenant, ...updatedTenant }
+          : { ...storedUser.tenant, logo: nextLogoUrl || '' };
+        localStorage.setItem('client_admin_user', JSON.stringify(storedUser));
+      }
+    } catch {}
+  };
+
+  const handleLogoFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (!['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(file.type)) {
+      toastError('Kripya PNG, JPG ya WebP image upload karein.');
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      toastError('Logo image max 3MB se chhoti honi chahiye.');
+      return;
+    }
+
+    setUploadingLogo(true);
+    try {
+      const formData = new FormData();
+      formData.append('logo', file);
+      const res = await api.post('/auth/profile/logo', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      if (res.data?.success) {
+        const nextLogo = res.data.logo || res.data.data?.logo || '';
+        syncLogoState(nextLogo, res.data.data?.tenant || null);
+        toastSuccess('Store logo uploaded successfully!');
+      } else {
+        throw new Error(res.data?.error || 'Failed to upload store logo');
+      }
+    } catch (err) {
+      toastError(err.response?.data?.error || err.message || 'Store logo upload failed');
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
+  const handleRemoveLogo = async () => {
+    setRemovingLogo(true);
+    try {
+      const res = await api.delete('/auth/profile/logo');
+      if (res.data?.success) {
+        syncLogoState('', res.data.data?.tenant || null);
+        toastSuccess('Store logo removed.');
+      }
+    } catch (err) {
+      toastError(err.response?.data?.error || 'Failed to remove store logo');
+    } finally {
+      setRemovingLogo(false);
     }
   };
 
@@ -463,19 +540,66 @@ export default function StoreProfile() {
                     </div>
 
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                        Store Logo URL (Optional)
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1.5">
+                        Store Logo (Optional)
                       </label>
                       <input
-                        type="url"
-                        value={profileForm.logo}
-                        onChange={(e) => setProfileForm({ ...profileForm, logo: e.target.value })}
-                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-medium focus:outline-none focus:border-emerald-500 focus:bg-white transition-all"
-                        placeholder="https://example.com/logo.png"
+                        ref={logoInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={handleLogoFileChange}
+                        className="hidden"
                       />
-                      <p className="text-[10px] text-slate-400 mt-1">
-                        Leave blank to display the first letter of your store name.
-                      </p>
+                      <div className="flex flex-wrap items-center gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
+                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center font-black text-xl shadow-sm shrink-0 overflow-hidden border border-slate-200">
+                          {profileForm.logo ? (
+                            <img
+                              src={resolveAssetUrl(profileForm.logo)}
+                              alt={profileForm.businessName || 'Store Logo'}
+                              className="w-full h-full object-cover bg-white"
+                            />
+                          ) : (
+                            <span>
+                              {(profileForm.businessName || 'S').trim().charAt(0).toUpperCase()}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex-1 min-w-[180px] space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={uploadingLogo}
+                              onClick={() => logoInputRef.current?.click()}
+                              className="px-3.5 py-2 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Upload className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {uploadingLogo
+                                  ? 'Uploading...'
+                                  : profileForm.logo
+                                    ? 'Change Logo'
+                                    : 'Upload Logo'}
+                              </span>
+                            </button>
+
+                            {profileForm.logo && (
+                              <button
+                                type="button"
+                                disabled={removingLogo || uploadingLogo}
+                                onClick={handleRemoveLogo}
+                                className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>{removingLogo ? 'Removing...' : 'Remove'}</span>
+                              </button>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-slate-400">
+                            PNG, JPG ya WebP image upload karein (Max 3MB). Khali rehne par store ke naam ka pehla letter dikhega.
+                          </p>
+                        </div>
+                      </div>
                     </div>
                   </div>
                   </div>
@@ -538,7 +662,7 @@ export default function StoreProfile() {
                       <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center font-black text-xl shadow-md shadow-emerald-500/25 shrink-0 overflow-hidden">
                         {!isStaff && tenant?.logo ? (
                           <img
-                            src={tenant.logo}
+                            src={resolveAssetUrl(tenant.logo)}
                             alt={tenant.businessName}
                             className="w-full h-full object-cover"
                             onError={(e) => {

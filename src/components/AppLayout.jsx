@@ -15,7 +15,7 @@ import {
   AlertTriangle,
   User,
 } from 'lucide-react';
-import api from '../services/api';
+import api, { resolveAssetUrl } from '../services/api';
 import { hasAutoPayProtection, isTenantSubscriptionExpired } from '../utils/subscriptionStatus';
 
 export default function AppLayout({
@@ -35,8 +35,13 @@ export default function AppLayout({
   const storeName = user?.tenant?.businessName || user?.name || 'My Store';
   const displayTitle = title || storeName;
   const storeLogo = logo || user?.tenant?.logo || null;
+  const resolvedStoreLogo = resolveAssetUrl(storeLogo);
   const firstLetter = displayTitle.trim().charAt(0).toUpperCase() || 'S';
   const [logoError, setLogoError] = useState(false);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [resolvedStoreLogo]);
   const roleName = isStaff ? (user?.designation || 'Cashier') : 'Store Admin';
   const currentSub = user?.tenant?.currentSubscription;
   const planName = currentSub?.plan?.name || 'Active Plan';
@@ -241,9 +246,9 @@ export default function AppLayout({
                 to="/"
                 className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/25 shrink-0 overflow-hidden font-black text-sm uppercase select-none"
               >
-                {storeLogo && !logoError ? (
+                {resolvedStoreLogo && !logoError ? (
                   <img
-                    src={storeLogo}
+                    src={resolvedStoreLogo}
                     alt={displayTitle}
                     className="w-full h-full object-cover"
                     onError={() => setLogoError(true)}
