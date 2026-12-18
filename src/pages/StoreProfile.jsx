@@ -25,14 +25,12 @@ import {
 import api, { readApiCache, clearAllApiCache } from '../services/api';
 import { confirmDialog } from '../utils/alerts';
 import { ProfileSkeleton } from '../components/Skeletons';
-import SignatureUploader from '../components/SignatureUploader';
 import ProfileCategoriesTab from '../components/ProfileCategoriesTab';
 
 export default function StoreProfile() {
   const navigate = useNavigate();
   const localUser = JSON.parse(localStorage.getItem('client_admin_user') || '{}');
   const cachedProf = readApiCache('/auth/profile')?.data;
-  const cachedBill = readApiCache('/admin/bill-settings')?.data || null;
   const initUser = cachedProf?.user || (localUser?.email || localUser?.name ? localUser : null);
   const initTenant = cachedProf?.tenant || localUser?.tenant || null;
 
@@ -42,7 +40,6 @@ export default function StoreProfile() {
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [activeTab, setActiveTab] = useState('PROFILE'); // 'PROFILE' | 'CATEGORIES'
-  const [billSettings, setBillSettings] = useState(() => cachedBill || {});
 
   // Profile data pre-hydrated immediately from cache/localStorage
   const [profileData, setProfileData] = useState(() => ({
@@ -67,11 +64,7 @@ export default function StoreProfile() {
   const loadData = async () => {
     if (!initUser) setLoading(true);
     try {
-      const isStaffLocal = localUser?.role === 'STAFF';
-      const [profRes, billRes] = await Promise.all([
-        api.get('/auth/profile'),
-        isStaffLocal ? Promise.resolve(null) : api.get('/admin/bill-settings').catch(() => null),
-      ]);
+      const profRes = await api.get('/auth/profile');
 
       if (profRes.data?.success) {
         const { user, tenant } = profRes.data.data;
@@ -88,9 +81,6 @@ export default function StoreProfile() {
           logo: tenant?.logo || '',
           password: '',
         });
-      }
-      if (billRes?.data?.data) {
-        setBillSettings(billRes.data.data);
       }
     } catch (err) {
       console.error('Failed to load profile & settings:', err);
@@ -695,14 +685,6 @@ export default function StoreProfile() {
                   </div>
                 ) : (
                   <>
-                    {/* Authorized Digital Bill Signature (Optional, Auto-Detect) */}
-                    {billSettings && (
-                      <SignatureUploader
-                        settings={billSettings}
-                        onUpdated={(next) => setBillSettings((prev) => ({ ...(prev || {}), ...next }))}
-                      />
-                    )}
-
                     <div className="bg-white rounded-3xl p-4 border border-slate-200/90 shadow-sm space-y-2">
                       <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider px-1 pb-1">
                         Store Management Shortcuts
