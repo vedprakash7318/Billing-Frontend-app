@@ -588,23 +588,12 @@ export default function Dashboard() {
                 </span>
               </div>
             </div>
-            {sub.autoPayStatus === 'PAYMENT_FAILED' && sub.autoPayPaymentUrl ? (
-              <a
-                href={sub.autoPayPaymentUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-black rounded-lg shrink-0"
-              >
-                Complete Payment ↗
-              </a>
-            ) : (
-              <Link
-                to="/subscription"
-                className={`px-3 py-1.5 ${sub.isGracePeriod || sub.daysRemaining <= 1 || sub.autoPayStatus === 'PAYMENT_FAILED' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-amber-600 hover:bg-amber-700'} text-white text-[11px] font-black rounded-lg shrink-0`}
-              >
-                {sub.autoPayStatus === 'PAYMENT_FAILED' ? 'Check AutoPay →' : 'Renew Now →'}
-              </Link>
-            )}
+            <Link
+              to="/subscription"
+              className={`px-3 py-1.5 ${sub.isGracePeriod || sub.daysRemaining <= 1 || sub.autoPayStatus === 'PAYMENT_FAILED' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-amber-600 hover:bg-amber-700'} text-white text-[11px] font-black rounded-lg shrink-0`}
+            >
+              {sub.autoPayStatus === 'PAYMENT_FAILED' ? 'Complete Payment →' : 'Renew Now →'}
+            </Link>
           </div>
         )}
 

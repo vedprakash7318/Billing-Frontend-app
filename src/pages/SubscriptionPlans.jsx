@@ -593,6 +593,17 @@ export default function SubscriptionPlans() {
     return p.type === boosterTab;
   });
 
+  const handleCompleteFailedPayment = () => {
+    const targetPlanId = current?.planId || autoPayInfo?.planId;
+    const matchedPlan = plans.find((p) => String(p.id || p._id) === String(targetPlanId));
+    if (matchedPlan && Number(matchedPlan.price) > 0) {
+      handleActivatePlan(matchedPlan);
+    } else {
+      const el = document.getElementById('available-plans');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
   // Stacked days display e.g. "3+30 day left"
   const stackedDisplay = current?.stackedDisplay || (
     typeof daysRemaining === 'number'
@@ -911,23 +922,21 @@ export default function SubscriptionPlans() {
                                       </div>
                                       <div>
                                         <h4 className="text-xs font-black text-rose-950">
-                                          AutoPay Charge Failed — Action Needed Before Expiry
+                                          AutoPay Charge Failed — Pay Directly to Continue
                                         </h4>
                                         <p className="text-[11px] text-amber-900 mt-0.5 leading-relaxed">
-                                          Aapke bank/UPI ne automatic debit decline kar diya hai. Niche <strong>Complete Failed Payment</strong> button se pending ₹{Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} clear karein ya card/UPI update karein.
+                                          Aapke bank/UPI ne automatic debit decline kar diya hai. <strong>Complete Payment</strong> par click karke Razorpay UPI QR / PhonePe / GPay / Card se ₹{Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} turant pay karein.
                                         </p>
                                       </div>
                                     </div>
-                                    {autoPayInfo.paymentUrl && (
-                                      <a
-                                        href={autoPayInfo.paymentUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-black rounded-xl shrink-0 text-center"
-                                      >
-                                        Complete Payment Now ↗
-                                      </a>
-                                    )}
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(activatingId)}
+                                      onClick={handleCompleteFailedPayment}
+                                      className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-black rounded-xl shrink-0 text-center cursor-pointer disabled:opacity-60"
+                                    >
+                                      {activatingId ? 'Opening Razorpay...' : `Complete Payment ₹${Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')}`}
+                                    </button>
                                   </div>
                                 ) : (
                                   <div className="p-4 bg-amber-500/15 border border-amber-500/30 text-amber-950 rounded-3xl flex items-start gap-3 shadow-xs">
@@ -1032,16 +1041,20 @@ export default function SubscriptionPlans() {
 
                                   {/* Single Clean Action Bar */}
                                   <div className="w-full sm:w-auto shrink-0 flex flex-wrap sm:flex-nowrap items-center gap-2 pt-1 sm:pt-0">
-                                    {autoPayInfo.status === 'PAYMENT_FAILED' && autoPayInfo.paymentUrl && (
-                                      <a
-                                        href={autoPayInfo.paymentUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="flex-1 sm:flex-initial h-10 px-4 rounded-xl text-xs font-black text-white bg-gradient-to-r from-amber-600 to-rose-600 hover:from-amber-700 hover:to-rose-700 shadow-md transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                                    {autoPayInfo.status === 'PAYMENT_FAILED' && (
+                                      <button
+                                        type="button"
+                                        disabled={Boolean(activatingId)}
+                                        onClick={handleCompleteFailedPayment}
+                                        className="flex-1 sm:flex-initial h-10 px-4 rounded-xl text-xs font-black text-white bg-gradient-to-r from-amber-600 to-rose-600 hover:from-amber-700 hover:to-rose-700 shadow-md transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
                                       >
                                         <Zap className="w-3.5 h-3.5 fill-white shrink-0" />
-                                        <span>Complete Payment ₹{Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} ↗</span>
-                                      </a>
+                                        <span>
+                                          {activatingId
+                                            ? 'Opening Razorpay...'
+                                            : `Complete Payment ₹${Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')}`}
+                                        </span>
+                                      </button>
                                     )}
 
                                     {(autoPayInfo.isEnabled || autoPayInfo.status === 'ACTIVE' || autoPayInfo.status === 'PAYMENT_FAILED') && (
