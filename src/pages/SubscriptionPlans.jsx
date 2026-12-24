@@ -657,20 +657,24 @@ export default function SubscriptionPlans() {
                     className={`text-xs font-black font-mono px-2.5 py-1 rounded-full border ${
                       isAutoPayProtected
                         ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                        : daysRemaining > 7
-                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                          : daysRemaining > 0
-                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse'
-                            : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                        : accessInfo.isAutoPayPendingRetry || autoPayInfo.status === 'PAYMENT_FAILED'
+                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                          : daysRemaining > 7
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                            : daysRemaining > 0
+                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse'
+                              : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
                       }`}
                   >
                     {isAutoPayProtected
                       ? (daysRemaining > 0 ? `AutoPay On • ${stackedDisplay}` : 'AutoPay Active')
-                      : isGracePeriod
-                        ? stackedDisplay || 'Grace Mode'
-                        : daysRemaining > 0
-                          ? stackedDisplay
-                          : 'Expired'}
+                      : (accessInfo.isAutoPayPendingRetry || autoPayInfo.status === 'PAYMENT_FAILED')
+                        ? (stackedDisplay || 'AutoPay Retry')
+                        : isGracePeriod
+                          ? stackedDisplay || 'Grace Mode'
+                          : daysRemaining > 0
+                            ? stackedDisplay
+                            : 'Expired'}
                   </span>
                 )}
               </div>
@@ -689,13 +693,19 @@ export default function SubscriptionPlans() {
                 </div>
 
                 <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                  <span className="text-[10px] text-slate-400 block font-medium">Valid Until</span>
+                  <span className="text-[10px] text-slate-400 block font-medium">
+                    {(accessInfo.isAutoPayPendingRetry || isGracePeriod) && graceEndDate && daysRemaining <= 0
+                      ? 'Retry / Grace Until'
+                      : 'Valid Until'}
+                  </span>
                   <span className="font-bold text-slate-200">
-                    {current?.endDate
-                      ? current?.durationType === 'MINUTES'
-                        ? new Date(current.endDate).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
-                        : new Date(current.endDate).toLocaleDateString('en-IN')
-                      : 'N/A'}
+                    {(accessInfo.isAutoPayPendingRetry || isGracePeriod) && graceEndDate && daysRemaining <= 0
+                      ? new Date(graceEndDate).toLocaleDateString('en-IN')
+                      : current?.endDate
+                        ? current?.durationType === 'MINUTES'
+                          ? new Date(current.endDate).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+                          : new Date(current.endDate).toLocaleDateString('en-IN')
+                        : 'N/A'}
                   </span>
                 </div>
 
