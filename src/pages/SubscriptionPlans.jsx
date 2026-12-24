@@ -560,6 +560,8 @@ export default function SubscriptionPlans() {
   const isExpired = Boolean(!isAutoPayProtected && !isGracePeriod && accessInfo.isExpired);
   const isCancelledAtCycleEnd = Boolean(current?.cancelAtCycleEnd || current?.status === 'CANCELLED_AT_CYCLE_END');
   const graceEndDate = data?.graceEndDate || current?.graceEndDate || accessInfo.graceEndDate;
+  const graceDaysTotal = data?.graceDaysTotal ?? current?.graceDaysTotal ?? 4;
+  const graceDaysRemaining = data?.graceDaysRemaining ?? current?.graceDaysRemaining ?? (graceEndDate ? Math.max(0, Math.ceil((new Date(graceEndDate).getTime() - Date.now()) / 86400000)) : graceDaysTotal);
   const hasActivePaidPlan = Boolean(current && current.status === 'ACTIVE' && !isTrial && !isExpired && !isGracePeriod);
   // Merchants can ALWAYS renew, add days, or upgrade; existing days stack cleanly!
   const isRenewalAllowed = true;
@@ -679,8 +681,8 @@ export default function SubscriptionPlans() {
                 )}
               </div>
 
-              {/* Validity Details */}
-              <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+              {/* Validity & Grace Details */}
+              <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
                 <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
                   <span className="text-[10px] text-slate-400 block font-medium">Valid From</span>
                   <span className="font-bold text-slate-200">
@@ -693,23 +695,28 @@ export default function SubscriptionPlans() {
                 </div>
 
                 <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                  <span className="text-[10px] text-slate-400 block font-medium">
-                    {(accessInfo.isAutoPayPendingRetry || isGracePeriod) && graceEndDate && daysRemaining <= 0
-                      ? 'Retry / Grace Until'
-                      : 'Valid Until'}
-                  </span>
+                  <span className="text-[10px] text-slate-400 block font-medium">Plan End Date</span>
                   <span className="font-bold text-slate-200">
-                    {(accessInfo.isAutoPayPendingRetry || isGracePeriod) && graceEndDate && daysRemaining <= 0
-                      ? new Date(graceEndDate).toLocaleDateString('en-IN')
-                      : current?.endDate
-                        ? current?.durationType === 'MINUTES'
-                          ? new Date(current.endDate).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
-                          : new Date(current.endDate).toLocaleDateString('en-IN')
-                        : 'N/A'}
+                    {current?.endDate
+                      ? current?.durationType === 'MINUTES'
+                        ? new Date(current.endDate).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+                        : new Date(current.endDate).toLocaleDateString('en-IN')
+                      : 'N/A'}
                   </span>
                 </div>
 
-                <div className="bg-white/5 rounded-2xl p-3 border border-white/10 col-span-2 sm:col-span-1">
+                <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
+                  <span className="text-[10px] text-slate-400 block font-medium">
+                    Grace ({daysRemaining <= 0 ? `${graceDaysRemaining}/${graceDaysTotal}d left` : `${graceDaysTotal} Days`})
+                  </span>
+                  <span className="font-bold text-amber-300 block">
+                    {graceEndDate
+                      ? `Ends ${new Date(graceEndDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
+                      : `${graceDaysTotal} Days`}
+                  </span>
+                </div>
+
+                <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
                   <span className="text-[10px] text-slate-400 block font-medium">Status</span>
                   <span
                     className={`font-black text-xs uppercase ${current?.status === 'EXPIRED' ? 'text-rose-400' : 'text-emerald-400'
@@ -1175,7 +1182,7 @@ export default function SubscriptionPlans() {
                                         Grace Period Active — Read-Only Access
                                       </h4>
                                       <p className="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
-                                        Your subscription expired{graceEndDate ? ` (Grace ends on ${new Date(graceEndDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})` : ''}. Existing bills & CSV export stay accessible, while creating new bills or products is paused. Your data is safely preserved (90+ days retention).
+                                        Your subscription expired. Grace Period: <strong>{graceDaysRemaining} of {graceDaysTotal} days left</strong>{graceEndDate ? ` (Ends on ${new Date(graceEndDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})` : ''}. Existing bills &amp; CSV export stay accessible, while creating new bills or products is paused. Your data is safely preserved (90+ days retention).
                                       </p>
                                     </div>
                                   </div>
