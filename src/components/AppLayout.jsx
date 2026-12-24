@@ -132,6 +132,15 @@ export default function AppLayout({
     const accessInfo = getSubscriptionAccessInfo(sub, user?.tenant, Boolean(subData));
     const isProtected = accessInfo.isAutoPayProtected;
     const isExpired = accessInfo.isExpired;
+    const apStatus = sub?.autoPayStatus || user?.tenant?.autoPayStatus;
+
+    if (apStatus === 'PAYMENT_FAILED') {
+      return {
+        text: 'AutoPay Retry',
+        className: 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100',
+        dot: 'bg-amber-500',
+      };
+    }
 
     if (accessInfo.isGracePeriod) {
       return {

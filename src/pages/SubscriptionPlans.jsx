@@ -889,8 +889,8 @@ export default function SubscriptionPlans() {
                                 </div>
                               )}
 
-                              {/* Renewal / Expiry Status Banner (Hidden warning when AutoPay is Active!) */}
-                              {hasActivePaidPlan && daysRemaining !== null && daysRemaining <= 7 && (
+                              {/* Renewal / Expiry Status Banner (Replaces Expiry Near cleanly for Active AutoPay or Failed Retry!) */}
+                              {hasActivePaidPlan && (autoPayInfo.status === 'PAYMENT_FAILED' || (daysRemaining !== null && daysRemaining <= 7)) && (
                                 isAutoPayProtected ? (
                                   <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-950 rounded-3xl flex items-start gap-3 shadow-xs">
                                     <div className="w-9 h-9 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5">
@@ -901,9 +901,35 @@ export default function SubscriptionPlans() {
                                         AutoPay Active • Automatic Renewal Scheduled
                                       </h4>
                                       <p className="text-[11px] text-emerald-800 mt-0.5 leading-relaxed font-medium">
-                                        Manual renew ki zaroorat nahi hai — current cycle ({daysRemaining} {daysRemaining === 1 ? 'din' : 'din'} remaining) khatam hone se pehle hi ₹{Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} automatic renew ho jayega.
+                                        Manual renew ki zaroorat nahi hai — current cycle ({stackedDisplay}) khatam hone se pehle hi ₹{Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} automatic renew ho jayega.
                                       </p>
                                     </div>
+                                  </div>
+                                ) : autoPayInfo.status === 'PAYMENT_FAILED' ? (
+                                  <div className="p-4 bg-amber-50 border border-amber-300 text-amber-950 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                                    <div className="flex items-start gap-3">
+                                      <div className="w-9 h-9 rounded-2xl bg-rose-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                                        <AlertCircle className="w-4 h-4" />
+                                      </div>
+                                      <div>
+                                        <h4 className="text-xs font-black text-rose-950">
+                                          AutoPay Charge Failed — Action Needed Before Expiry
+                                        </h4>
+                                        <p className="text-[11px] text-amber-900 mt-0.5 leading-relaxed">
+                                          Aapke bank/UPI ne automatic debit decline kar diya hai. Niche <strong>Complete Failed Payment</strong> button se pending ₹{Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} clear karein ya card/UPI update karein.
+                                        </p>
+                                      </div>
+                                    </div>
+                                    {autoPayInfo.paymentUrl && (
+                                      <a
+                                        href={autoPayInfo.paymentUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-black rounded-xl shrink-0 text-center"
+                                      >
+                                        Complete Payment Now ↗
+                                      </a>
+                                    )}
                                   </div>
                                 ) : (
                                   <div className="p-4 bg-amber-500/15 border border-amber-500/30 text-amber-950 rounded-3xl flex items-start gap-3 shadow-xs">
@@ -912,7 +938,7 @@ export default function SubscriptionPlans() {
                                     </div>
                                     <div>
                                       <h4 className="text-xs font-bold text-amber-950">
-                                        ⚡ Expiry Near ({daysRemaining} {daysRemaining === 1 ? 'Din Bacha Hai' : 'Din Bache Hain'})
+                                        ⚡ Expiry Near ({stackedDisplay})
                                       </h4>
                                       <p className="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
                                         Aapka plan jald expire hone wala hai. Abhi renew karein taaki billing uninterrupted chale. Bache hue din naye plan ke saath add ho jayenge!
