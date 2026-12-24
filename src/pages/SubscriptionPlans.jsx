@@ -142,26 +142,7 @@ export default function SubscriptionPlans() {
         const isEn = Boolean(payload?.isAutoPayEnabled || ap.isEnabled);
         setAutoPay(isEn);
         setAutoPayConsent(false);
-        setAutoPayInfo({
-          isEnabled: isEn,
-          status: ap.status || (isEn ? 'ACTIVE' : 'INACTIVE'),
-          mandateId: ap.mandateId || null,
-          razorpaySubscriptionId: ap.razorpaySubscriptionId || null,
-          method: ap.method || 'UPI',
-          authorizedAt: ap.authorizedAt || null,
-          failureReason: ap.failureReason || null,
-          planId: ap.planId || null,
-          planName: ap.planName || null,
-          amount: ap.amount ?? null,
-          cycle: ap.cycle || null,
-          canSetup: Boolean(ap.canSetup),
-          eligibilityCode: ap.eligibilityCode || null,
-          eligibilityReason: ap.eligibilityReason || null,
-          targetPlanName: ap.targetPlanName || null,
-          targetAmount: ap.targetAmount ?? null,
-          targetCycle: ap.targetCycle || null,
-          nextDebitDate: ap.nextDebitDate || null,
-        });
+        setAutoPayInfo(buildAutoPayState(payload));
       }
     } catch (err) {
       console.error(err);
@@ -1034,38 +1015,16 @@ export default function SubscriptionPlans() {
 
                                   {/* Single Clean Action Bar */}
                                   <div className="w-full sm:w-auto shrink-0 flex flex-wrap sm:flex-nowrap items-center gap-2 pt-1 sm:pt-0">
-                                    {autoPayInfo.status === 'PAYMENT_FAILED' && (
-                                      autoPayInfo.paymentUrl ? (
-                                        <a
-                                          href={autoPayInfo.paymentUrl}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="flex-1 sm:flex-initial h-10 px-4 rounded-xl text-xs font-black text-white bg-gradient-to-r from-amber-600 to-rose-600 hover:from-amber-700 hover:to-rose-700 shadow-md transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-                                        >
-                                          <Zap className="w-3.5 h-3.5 fill-white shrink-0" />
-                                          <span>Pay Pending ₹{Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} ↗</span>
-                                        </a>
-                                      ) : (
-                                        <button
-                                          type="button"
-                                          onClick={async () => {
-                                            setTogglingAutoPay(true);
-                                            try {
-                                              await api.post('/admin/subscription/reconcile');
-                                              await fetchSubscription();
-                                            } catch (err) {
-                                              toastError(err.response?.data?.error || 'Could not fetch Razorpay payment link');
-                                            } finally {
-                                              setTogglingAutoPay(false);
-                                            }
-                                          }}
-                                          disabled={togglingAutoPay}
-                                          className="flex-1 sm:flex-initial h-10 px-4 rounded-xl text-xs font-black text-white bg-gradient-to-r from-amber-600 to-rose-600 hover:from-amber-700 hover:to-rose-700 shadow-md transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
-                                        >
-                                          <RefreshCw className={`w-3.5 h-3.5 ${togglingAutoPay ? 'animate-spin' : ''}`} />
-                                          <span>{togglingAutoPay ? 'Fetching...' : 'Fetch Retry Pay Link'}</span>
-                                        </button>
-                                      )
+                                    {autoPayInfo.status === 'PAYMENT_FAILED' && autoPayInfo.paymentUrl && (
+                                      <a
+                                        href={autoPayInfo.paymentUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex-1 sm:flex-initial h-10 px-4 rounded-xl text-xs font-black text-white bg-gradient-to-r from-amber-600 to-rose-600 hover:from-amber-700 hover:to-rose-700 shadow-md transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                                      >
+                                        <Zap className="w-3.5 h-3.5 fill-white shrink-0" />
+                                        <span>Complete Payment ₹{Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} ↗</span>
+                                      </a>
                                     )}
 
                                     {(autoPayInfo.isEnabled || autoPayInfo.status === 'ACTIVE' || autoPayInfo.status === 'PAYMENT_FAILED') && (
@@ -1595,11 +1554,37 @@ export default function SubscriptionPlans() {
                                     </button>
                                   </div>
                                   <div className="space-y-2 divide-y divide-slate-100">
+                                    {paymentRecords
+                                      .filter((pr) => pr.status === 'FAILED')
+                                      .map((fp) => (
+                                        <div key={`fail_${fp.id}`} className="pt-2 flex items-center justify-between gap-2 text-xs">
+                                          <div className="min-w-0">
+                                            <span className="font-bold text-rose-800 block">
+                                              {fp.planName || 'AutoPay Renewal'} (Debit Failed)
+                                            </span>
+                                            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                                              <span className="text-[10px] text-slate-500">
+                                                {new Date(fp.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                                              </span>
+                                              {fp.notes && (
+                                                <span className="text-[10px] text-rose-700 truncate max-w-xs">{fp.notes}</span>
+                                              )}
+                                            </div>
+                                          </div>
+                                          <div className="text-right shrink-0">
+                                            <span className="font-black text-rose-700 block">₹{fp.amount}</span>
+                                            <span className="text-[10px] text-rose-700 uppercase font-bold">
+                                              FAILED • {fp.paymentMethod || 'UPI'}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      ))}
                                     {history.map((h) => {
                                       const matchedPay = paymentRecords.find(
                                         (pr) =>
-                                          (pr.subscriptionId && String(pr.subscriptionId) === String(h.id)) ||
-                                          (h.transactionRef && pr.razorpayPaymentId === h.transactionRef)
+                                          pr.status === 'SUCCESS' &&
+                                          ((pr.subscriptionId && String(pr.subscriptionId) === String(h.id)) ||
+                                            (h.transactionRef && pr.razorpayPaymentId === h.transactionRef))
                                       );
                                       return (
                                         <div key={h.id} className="pt-2 flex items-center justify-between gap-2 text-xs">
