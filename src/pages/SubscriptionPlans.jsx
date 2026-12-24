@@ -969,7 +969,7 @@ export default function SubscriptionPlans() {
                                     <div className="min-w-0">
                                       <div className="flex flex-wrap items-center gap-2">
                                         <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
-                                          UPI AutoPay Mandate
+                                          UPI AutoPay
                                         </h3>
                                         {autoPayInfo.status === 'ACTIVE' ? (
                                           <span className="text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
@@ -978,6 +978,10 @@ export default function SubscriptionPlans() {
                                               Active • ₹{Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')}
                                             </span>
                                           </span>
+                                        ) : autoPayInfo.status === 'PAYMENT_FAILED' ? (
+                                          <span className="text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                                            Payment Failed
+                                          </span>
                                         ) : !autoPayInfo.canSetup ? (
                                           <span className="text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 flex items-center gap-1">
                                             <Lock className="w-3 h-3 text-slate-500" />
@@ -985,50 +989,37 @@ export default function SubscriptionPlans() {
                                           </span>
                                         ) : autoPayInfo.status === 'CANCELLED' ? (
                                           <span className="text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200">
-                                            ⚠️ Mandate Cancelled
-                                          </span>
-                                        ) : autoPayInfo.status === 'PAYMENT_FAILED' ? (
-                                          <span className="text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                                            ⚠️ Payment Failed on Due Date
+                                            Cancelled
                                           </span>
                                         ) : (
                                           <span className="text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                            AutoPay Off • Ready (₹{Number(autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')})
+                                            Off • Ready (₹{Number(autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')})
                                           </span>
                                         )}
                                       </div>
 
-                                      {/* Supported Apps Chips */}
-                                      <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                                        <span className="text-[10px] font-bold text-slate-400">Supported:</span>
-                                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">Google Pay</span>
-                                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">PhonePe</span>
-                                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">Paytm</span>
-                                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">BHIM UPI</span>
-                                      </div>
-
                                       <p className="text-[11px] text-slate-500 font-medium mt-1 leading-relaxed">
                                         {autoPayInfo.status === 'ACTIVE'
-                                          ? `Aapka UPI AutoPay mandate ${autoPayInfo.planName || autoPayInfo.targetPlanName || 'current plan'} ke liye active hai. Har renewal par exact ₹${Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} (${autoPayInfo.cycle || autoPayInfo.targetCycle || 'per cycle'}) debit honge.`
-                                          : !autoPayInfo.canSetup
-                                            ? (autoPayInfo.eligibilityReason || 'Free Trial ya Free Plan par AutoPay set nahi ho sakta. Pehle niche se koi paid subscription plan activate karein.')
-                                            : autoPayInfo.status === 'CANCELLED'
-                                              ? 'AutoPay mandate cancel ho chuka hai. Plan expiry par koi auto-debit nahi hoga; dobara activate karne ke liye niche amount confirm karein.'
-                                              : autoPayInfo.status === 'PAYMENT_FAILED'
-                                                ? 'Due date par AutoPay debit fail ho gaya tha. Retry karein ya AutoPay cancel karke manual plan renew karein.'
-                                                : `Aapke current paid plan (${autoPayInfo.targetPlanName}) ke mutabik ₹${Number(autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} (${autoPayInfo.targetCycle}) ka real UPI AutoPay mandate set hoga.`}
+                                          ? `Har renewal par exact ₹${Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} (${autoPayInfo.cycle || autoPayInfo.targetCycle || 'per cycle'}) automatically debit honge.`
+                                          : autoPayInfo.status === 'PAYMENT_FAILED'
+                                            ? (autoPayInfo.failureReason || 'Bank/UPI ne auto-debit decline kar diya. Pending payment clear karein ya Cancel AutoPay karke manual plan lein.')
+                                            : !autoPayInfo.canSetup
+                                              ? (autoPayInfo.eligibilityReason || 'AutoPay set karne ke liye active paid subscription plan zaroori hai.')
+                                              : autoPayInfo.status === 'CANCELLED'
+                                                ? 'Mandate cancel hai. Dobara auto-renewal ke liye niche checkbox tick karke set up karein.'
+                                                : `Current plan (${autoPayInfo.targetPlanName}) par ₹${Number(autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} (${autoPayInfo.targetCycle}) ka AutoPay set hoga.`}
                                       </p>
 
-                                      {(autoPayInfo.mandateId || autoPayInfo.razorpaySubscriptionId || autoPayInfo.failureReason) && (
+                                      {(autoPayInfo.razorpaySubscriptionId || (autoPayInfo.mandateId && autoPayInfo.mandateId !== autoPayInfo.razorpaySubscriptionId)) && (
                                         <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px]">
                                           {autoPayInfo.razorpaySubscriptionId && (
                                             <span className="font-mono font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
                                               Sub ID: {autoPayInfo.razorpaySubscriptionId}
                                             </span>
                                           )}
-                                          {autoPayInfo.mandateId && (
+                                          {autoPayInfo.mandateId && autoPayInfo.mandateId !== autoPayInfo.razorpaySubscriptionId && (
                                             <span className="font-mono font-bold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
-                                              Mandate ID: {autoPayInfo.mandateId}
+                                              Mandate: {autoPayInfo.mandateId}
                                             </span>
                                           )}
                                           {autoPayInfo.authorizedAt && autoPayInfo.status === 'ACTIVE' && (
@@ -1036,17 +1027,12 @@ export default function SubscriptionPlans() {
                                               Authorized: {new Date(autoPayInfo.authorizedAt).toLocaleDateString('en-IN')}
                                             </span>
                                           )}
-                                          {autoPayInfo.failureReason && autoPayInfo.status !== 'ACTIVE' && (
-                                            <span className="text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md font-semibold">
-                                              Note: {autoPayInfo.failureReason}
-                                            </span>
-                                          )}
                                         </div>
                                       )}
                                     </div>
                                   </div>
 
-                                  {/* Mandate Action Buttons */}
+                                  {/* Single Clean Action Bar */}
                                   <div className="w-full sm:w-auto shrink-0 flex flex-wrap sm:flex-nowrap items-center gap-2 pt-1 sm:pt-0">
                                     {autoPayInfo.status === 'PAYMENT_FAILED' && autoPayInfo.paymentUrl && (
                                       <a
@@ -1056,7 +1042,7 @@ export default function SubscriptionPlans() {
                                         className="flex-1 sm:flex-initial h-10 px-4 rounded-xl text-xs font-black text-white bg-gradient-to-r from-amber-600 to-rose-600 hover:from-amber-700 hover:to-rose-700 shadow-md transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                                       >
                                         <Zap className="w-3.5 h-3.5 fill-white shrink-0" />
-                                        <span>Complete Failed Payment</span>
+                                        <span>Pay Pending ₹{Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} ↗</span>
                                       </a>
                                     )}
 
@@ -1072,7 +1058,7 @@ export default function SubscriptionPlans() {
                                       </button>
                                     )}
 
-                                    {!autoPayInfo.canSetup && autoPayInfo.status !== 'ACTIVE' && (
+                                    {!autoPayInfo.canSetup && autoPayInfo.status !== 'ACTIVE' && autoPayInfo.status !== 'PAYMENT_FAILED' && (
                                       <button
                                         type="button"
                                         onClick={() => {
@@ -1086,7 +1072,7 @@ export default function SubscriptionPlans() {
                                       </button>
                                     )}
 
-                                    {autoPayInfo.canSetup && autoPayInfo.status !== 'ACTIVE' && (
+                                    {autoPayInfo.canSetup && autoPayInfo.status !== 'ACTIVE' && !(autoPayInfo.status === 'PAYMENT_FAILED' && autoPayInfo.paymentUrl) && (
                                       <button
                                         type="button"
                                         disabled={togglingAutoPay || !autoPayConsent}
@@ -1097,31 +1083,16 @@ export default function SubscriptionPlans() {
                                         <span>
                                           {togglingAutoPay
                                             ? 'Connecting...'
-                                            : autoPayInfo.status === 'PAYMENT_FAILED'
-                                              ? `Retry AutoPay (₹${Number(autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')})`
-                                              : autoPayInfo.status === 'CANCELLED'
-                                                ? `Re-enable AutoPay (₹${Number(autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')})`
-                                                : `Set up UPI AutoPay (₹${Number(autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')})`}
+                                            : autoPayInfo.status === 'CANCELLED'
+                                              ? `Re-enable AutoPay (₹${Number(autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')})`
+                                              : `Set up UPI AutoPay (₹${Number(autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')})`}
                                         </span>
                                       </button>
                                     )}
                                   </div>
                                 </div>
 
-                                {/* Locked Explanation for Free Trial / Expired / Lifetime */}
-                                {!autoPayInfo.canSetup && autoPayInfo.status !== 'ACTIVE' && (
-                                  <div className="bg-amber-50/80 border border-amber-200/80 rounded-2xl p-3 flex items-start gap-2.5 text-[11px] text-amber-950">
-                                    <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                                    <div>
-                                      <div className="font-bold">AutoPay Locked — Active Paid Subscription Zaroori Hai</div>
-                                      <p className="text-[10px] text-amber-800 mt-0.5 leading-relaxed">
-                                        {autoPayInfo.eligibilityReason || 'Free Trial / Free Plan par AutoPay mandate set nahi hota kyunki recurring debit amount sirf aapke active paid subscription plan ke basis par confirm aur lock hota hai.'}
-                                      </p>
-                                    </div>
-                                  </div>
-                                )}
-
-                                {/* Exact Recurring Debit Confirmation Breakdown (Paid Subscription Active) */}
+                                {/* Exact Recurring Debit Summary (Only when Active / Ready, without redundant clutter boxes) */}
                                 {(autoPayInfo.canSetup || autoPayInfo.status === 'ACTIVE') && (
                                   <div className="bg-indigo-50/60 border border-indigo-200/80 rounded-2xl p-3.5 space-y-3">
                                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -1168,7 +1139,7 @@ export default function SubscriptionPlans() {
                                       </div>
                                     </div>
 
-                                    {autoPayInfo.status !== 'ACTIVE' && (
+                                    {autoPayInfo.status !== 'ACTIVE' && !(autoPayInfo.status === 'PAYMENT_FAILED' && autoPayInfo.paymentUrl) && (
                                       <label className="flex items-start gap-2.5 cursor-pointer select-none bg-white rounded-xl p-2.5 border border-indigo-200 hover:border-indigo-400 transition-colors">
                                         <input
                                           type="checkbox"
@@ -1187,19 +1158,6 @@ export default function SubscriptionPlans() {
                                     )}
                                   </div>
                                 )}
-
-                                {/* Strict Payment Receipt Rules & Policy */}
-                                <div className="bg-slate-50 rounded-2xl p-3 border border-slate-200/80 text-[11px] text-slate-600 space-y-1">
-                                  <div className="flex items-center gap-1.5 font-bold text-slate-800">
-                                    <ShieldCheck className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                                    <span>Strict Payment & Cancellation Protection Rules:</span>
-                                  </div>
-                                  <ul className="list-disc list-inside space-y-0.5 text-[10px] text-slate-500 pl-1 leading-normal">
-                                    <li><strong>Payment Receive Guarantee:</strong> AutoPay on hone ke baad bhi jab tak due date par actual payment hamare paas verify nahi hoti, tab tak plan renew nahi hoga.</li>
-                                    <li><strong>External Cancellation:</strong> Agar aap Google Pay ya bank app se mandate cancel karte hain, to mandate automatically band ho jayega aur bina payment ke koi extension nahi milega.</li>
-                                    <li><strong>RBI UPI AutoPay Limit:</strong> ₹15,000 tak ke recurring debits auto-approved hote hain; ₹15,000 se zyada amount par due date par bank/UPI PIN verification notification aa sakti hai.</li>
-                                  </ul>
-                                </div>
                               </div>
 
                               {isCancelledAtCycleEnd && !isGracePeriod && !isExpired && current?.endDate && (
@@ -1590,7 +1548,7 @@ export default function SubscriptionPlans() {
                                 </div>
                               )}
 
-                              {/* 3. SUBSCRIPTION & GST INVOICE HISTORY */}
+                              {/* 3. SUBSCRIPTION & RECEIPT HISTORY */}
                               {history.length > 0 && (
                                 <div className="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-xs space-y-3">
                                   <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-100">
@@ -1637,7 +1595,7 @@ export default function SubscriptionPlans() {
                                               )}
                                               {(matchedPay?.invoiceNumber || h.gstInvoiceNumber) && (
                                                 <span className="text-[9px] font-mono text-indigo-700 bg-indigo-50 px-1 rounded">
-                                                  GST: {matchedPay?.invoiceNumber || h.gstInvoiceNumber}
+                                                  Receipt: {matchedPay?.invoiceNumber || h.gstInvoiceNumber}
                                                 </span>
                                               )}
                                             </div>
@@ -1652,20 +1610,20 @@ export default function SubscriptionPlans() {
                                                     const url = window.URL.createObjectURL(new Blob([pdfRes.data], { type: 'application/pdf' }));
                                                     const link = document.createElement('a');
                                                     link.href = url;
-                                                    link.setAttribute('download', `${matchedPay.invoiceNumber || `Invoice-${matchedPay.id}`}.pdf`);
+                                                    link.setAttribute('download', `${matchedPay.invoiceNumber || `Receipt-${matchedPay.id}`}.pdf`);
                                                     document.body.appendChild(link);
                                                     link.click();
                                                     link.remove();
                                                     window.URL.revokeObjectURL(url);
                                                   } catch (err) {
-                                                    toastError('Failed to download GST invoice PDF');
+                                                    toastError('Failed to download receipt PDF');
                                                   }
                                                 }}
                                                 className="px-2 py-1 text-[10px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg inline-flex items-center gap-1 cursor-pointer"
-                                                title="Download GST Tax Invoice PDF"
+                                                title="Download Payment Receipt PDF"
                                               >
                                                 <Download className="w-3 h-3 text-emerald-600" />
-                                                <span>GST PDF</span>
+                                                <span>Receipt PDF</span>
                                               </button>
                                             )}
                                             <div className="text-right">
