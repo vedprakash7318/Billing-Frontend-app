@@ -16,7 +16,7 @@ import {
   User,
 } from 'lucide-react';
 import api, { resolveAssetUrl } from '../services/api';
-import { hasAutoPayProtection, isTenantSubscriptionExpired } from '../utils/subscriptionStatus';
+import { hasAutoPayProtection, isTenantSubscriptionExpired, getSubscriptionAccessInfo } from '../utils/subscriptionStatus';
 
 export default function AppLayout({
   children,
@@ -129,8 +129,17 @@ export default function AppLayout({
       }
     }
 
-    const isProtected = hasAutoPayProtection(sub, user?.tenant);
-    const isExpired = isTenantSubscriptionExpired(sub, user?.tenant, Boolean(subData));
+    const accessInfo = getSubscriptionAccessInfo(sub, user?.tenant, Boolean(subData));
+    const isProtected = accessInfo.isAutoPayProtected;
+    const isExpired = accessInfo.isExpired;
+
+    if (accessInfo.isGracePeriod) {
+      return {
+        text: 'Grace Mode',
+        className: 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100',
+        dot: 'bg-amber-500',
+      };
+    }
 
     if (isExpired) {
       return {
@@ -165,9 +174,11 @@ export default function AppLayout({
 
   const subBadge = getSubBadge();
 
-  // Check if store subscription is expired (prefer live subData over stale localStorage; AutoPay ON never pauses billing)
+  // Check if store subscription is expired or in Grace Read-Only mode
   const liveSub = subData || currentSub;
-  const isSubscriptionExpired = isTenantSubscriptionExpired(liveSub, user?.tenant, Boolean(subData));
+  const subAccessInfo = getSubscriptionAccessInfo(liveSub, user?.tenant, Boolean(subData));
+  const isSubscriptionExpired = subAccessInfo.isExpired;
+  const isGracePeriod = subAccessInfo.isGracePeriod;
 
   // Read current cart count from localStorage
   const [cartCount, setCartCount] = useState(0);
@@ -294,22 +305,26 @@ export default function AppLayout({
           </div>
         </header>
 
-        {/* Expired Subscription Alert Banner (Admin only) */}
-        {!isStaff && isSubscriptionExpired && (
-          <div className="bg-gradient-to-r from-amber-600 via-rose-600 to-rose-700 text-white px-3.5 py-2 shadow-md z-30">
+        {/* Grace Period (Read-Only) or Post-Grace Expired Subscription Alert Banner */}
+        {isSubscriptionExpired && (
+          <div className={`${isGracePeriod ? 'bg-gradient-to-r from-amber-600 to-orange-600' : 'bg-gradient-to-r from-amber-600 via-rose-600 to-rose-700'} text-white px-3.5 py-2 shadow-md z-30`}>
             <div className="flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-1.5 min-w-0">
                 <AlertTriangle className="w-4 h-4 shrink-0 text-amber-200" />
                 <span className="font-bold text-[11px] truncate">
-                  Subscription Expired — Billing paused
+                  {isGracePeriod
+                    ? 'Grace Period (Read-Only) — View bills & Export CSV allowed; new billing paused'
+                    : 'Subscription Expired — Billing paused until renewal'}
                 </span>
               </div>
-              <Link
-                to="/subscription"
-                className="px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-700 font-black rounded-lg text-[10px] whitespace-nowrap shadow-sm shrink-0"
-              >
-                Renew Plan
-              </Link>
+              {!isStaff && (
+                <Link
+                  to="/subscription"
+                  className="px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-700 font-black rounded-lg text-[10px] whitespace-nowrap shadow-sm shrink-0"
+                >
+                  {isGracePeriod ? 'Renew Now' : 'Renew Plan'}
+                </Link>
+              )}
             </div>
           </div>
         )}

@@ -24,9 +24,11 @@ import {
   Plus,
   Coins,
   X,
+  Download,
 } from 'lucide-react';
 import api, { readApiCache } from '../services/api';
 import { confirmDialog, toastSuccess, toastError } from '../utils/alerts';
+import { getSubscriptionAccessInfo } from '../utils/subscriptionStatus';
 
 function buildAutoPayState(payload) {
   const ap = payload?.autoPay || {};
@@ -39,6 +41,7 @@ function buildAutoPayState(payload) {
     method: ap.method || 'UPI',
     authorizedAt: ap.authorizedAt || null,
     failureReason: ap.failureReason || null,
+    paymentUrl: ap.paymentUrl || '',
     planId: ap.planId || null,
     planName: ap.planName || null,
     amount: ap.amount ?? null,
@@ -562,22 +565,27 @@ export default function SubscriptionPlans() {
 
   const current = data?.currentSubscription;
   const isTrial = current?.status === 'TRIAL' || current?.paymentStatus === 'FREE' || current?.planType === 'FREE_TRIAL';
+  const accessInfo = getSubscriptionAccessInfo(current, null, Boolean(data));
   const daysRemaining = typeof data?.daysRemaining === 'number' ? data.daysRemaining : (current?.daysRemaining ?? null);
   const isAutoPayProtected = Boolean(
     current?.isAutoPayProtected ||
       ((data?.isAutoPayEnabled || autoPayInfo.isEnabled || autoPayInfo.status === 'ACTIVE') &&
         autoPayInfo.status !== 'CANCELLED' &&
-        autoPayInfo.status !== 'PAYMENT_FAILED')
+        autoPayInfo.status !== 'REVOKED' &&
+        autoPayInfo.status !== 'PAYMENT_FAILED' &&
+        current?.status !== 'HALTED')
   );
-  const isExpired =
-    !isAutoPayProtected &&
-    (Boolean(current?.isExpired) || current?.status === 'EXPIRED' || (daysRemaining !== null && daysRemaining <= 0));
-  const hasActivePaidPlan = Boolean(current && current.status === 'ACTIVE' && !isTrial && !isExpired);
+  const isGracePeriod = Boolean(!isAutoPayProtected && (data?.isGracePeriod || accessInfo.isGracePeriod));
+  const isExpired = Boolean(!isAutoPayProtected && !isGracePeriod && accessInfo.isExpired);
+  const isCancelledAtCycleEnd = Boolean(current?.cancelAtCycleEnd || current?.status === 'CANCELLED_AT_CYCLE_END');
+  const graceEndDate = data?.graceEndDate || current?.graceEndDate || accessInfo.graceEndDate;
+  const hasActivePaidPlan = Boolean(current && current.status === 'ACTIVE' && !isTrial && !isExpired && !isGracePeriod);
   // Merchants can ALWAYS renew, add days, or upgrade; existing days stack cleanly!
   const isRenewalAllowed = true;
   const renewalDaysLeft = daysRemaining && daysRemaining > 7 ? daysRemaining - 7 : 0;
   const plans = data?.availablePlans || [];
   const history = data?.history || [];
+  const paymentRecords = data?.paymentRecords || [];
   const hasEverHadPlan = history.length > 0 || Boolean(current);
 
   const quotas = data?.quotas || {
@@ -677,9 +685,11 @@ export default function SubscriptionPlans() {
                   >
                     {isAutoPayProtected
                       ? (daysRemaining > 0 ? `AutoPay On • ${stackedDisplay}` : 'AutoPay Active')
-                      : daysRemaining > 0
-                        ? stackedDisplay
-                        : 'Expired'}
+                      : isGracePeriod
+                        ? stackedDisplay || 'Grace Mode'
+                        : daysRemaining > 0
+                          ? stackedDisplay
+                          : 'Expired'}
                   </span>
                 )}
               </div>
@@ -1012,6 +1022,18 @@ export default function SubscriptionPlans() {
 
                                   {/* Mandate Action Buttons */}
                                   <div className="w-full sm:w-auto shrink-0 flex flex-wrap sm:flex-nowrap items-center gap-2 pt-1 sm:pt-0">
+                                    {autoPayInfo.status === 'PAYMENT_FAILED' && autoPayInfo.paymentUrl && (
+                                      <a
+                                        href={autoPayInfo.paymentUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex-1 sm:flex-initial h-10 px-4 rounded-xl text-xs font-black text-white bg-gradient-to-r from-amber-600 to-rose-600 hover:from-amber-700 hover:to-rose-700 shadow-md transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                                      >
+                                        <Zap className="w-3.5 h-3.5 fill-white shrink-0" />
+                                        <span>Complete Failed Payment</span>
+                                      </a>
+                                    )}
+
                                     {(autoPayInfo.isEnabled || autoPayInfo.status === 'ACTIVE' || autoPayInfo.status === 'PAYMENT_FAILED') && (
                                       <button
                                         type="button"
@@ -1149,22 +1171,80 @@ export default function SubscriptionPlans() {
                                   <ul className="list-disc list-inside space-y-0.5 text-[10px] text-slate-500 pl-1 leading-normal">
                                     <li><strong>Payment Receive Guarantee:</strong> AutoPay on hone ke baad bhi jab tak due date par actual payment hamare paas verify nahi hoti, tab tak plan renew nahi hoga.</li>
                                     <li><strong>External Cancellation:</strong> Agar aap Google Pay ya bank app se mandate cancel karte hain, to mandate automatically band ho jayega aur bina payment ke koi extension nahi milega.</li>
+                                    <li><strong>RBI UPI AutoPay Limit:</strong> ₹15,000 tak ke recurring debits auto-approved hote hain; ₹15,000 se zyada amount par due date par bank/UPI PIN verification notification aa sakti hai.</li>
                                   </ul>
                                 </div>
                               </div>
 
-                              {isExpired && (
-                                <div className="p-4 bg-rose-50 border border-rose-200 text-rose-900 rounded-3xl flex items-start gap-3 shadow-xs">
-                                  <div className="w-9 h-9 rounded-2xl bg-rose-500 text-white flex items-center justify-center shrink-0 mt-0.5">
-                                    <AlertCircle className="w-4 h-4" />
-                                  </div>
+                              {isCancelledAtCycleEnd && !isGracePeriod && !isExpired && current?.endDate && (
+                                <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl flex items-start gap-2.5 text-xs">
+                                  <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                                   <div>
-                                    <h4 className="text-xs font-bold text-rose-950">
-                                      Subscription Expired
-                                    </h4>
-                                    <p className="text-[11px] text-rose-700 mt-0.5 leading-relaxed">
-                                      Aapka subscription expire ho chuka hai. Naya bill banane ya catalog items add karne ke liye kripya niche diye gaye kisi bhi plan ko activate karein.
-                                    </p>
+                                    <span className="font-bold block">Auto-Renewal Cancelled (Access Active Until Cycle End)</span>
+                                    <span className="text-[11px] text-amber-800">
+                                      Your paid subscription remains active until{' '}
+                                      <strong>{new Date(current.endDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</strong>. No further auto-debits will be charged.
+                                    </span>
+                                  </div>
+                                </div>
+                              )}
+
+                              {isGracePeriod && (
+                                <div className="p-4 bg-amber-50 border border-amber-300 text-amber-950 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                                  <div className="flex items-start gap-3">
+                                    <div className="w-9 h-9 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 mt-0.5">
+                                      <AlertCircle className="w-4 h-4" />
+                                    </div>
+                                    <div>
+                                      <h4 className="text-xs font-black text-amber-950">
+                                        Grace Period Active — Read-Only Access
+                                      </h4>
+                                      <p className="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
+                                        Your subscription expired{graceEndDate ? ` (Grace ends on ${new Date(graceEndDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})` : ''}. Existing bills & CSV export stay accessible, while creating new bills or products is paused. Your data is safely preserved (90+ days retention).
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <Link
+                                      to="/invoices"
+                                      className="px-3 py-2 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold rounded-xl"
+                                    >
+                                      Export CSV
+                                    </Link>
+                                    <button
+                                      type="button"
+                                      onClick={() => document.getElementById('available-plans')?.scrollIntoView({ behavior: 'smooth' })}
+                                      className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-black rounded-xl cursor-pointer"
+                                    >
+                                      Renew Now
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+
+                              {isExpired && (
+                                <div className="p-5 bg-gradient-to-br from-rose-50 to-orange-50 border border-rose-200 text-rose-900 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+                                  <div className="flex items-start gap-3">
+                                    <div className="w-10 h-10 rounded-2xl bg-rose-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                                      <Lock className="w-4 h-4" />
+                                    </div>
+                                    <div>
+                                      <h4 className="text-sm font-black text-rose-950">
+                                        Subscription & Grace Period Expired — Renewal Required
+                                      </h4>
+                                      <p className="text-[11px] text-rose-800 mt-0.5 leading-relaxed">
+                                        Billing access is paused, and all your existing store data remains safely preserved for at least 90 days. Renew below to restore full POS & staff access, and enable UPI AutoPay after activation for uninterrupted renewals.
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => document.getElementById('available-plans')?.scrollIntoView({ behavior: 'smooth' })}
+                                      className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-black rounded-xl shadow-sm cursor-pointer"
+                                    >
+                                      Renew Now
+                                    </button>
                                   </div>
                                 </div>
                               )}
@@ -1484,39 +1564,96 @@ export default function SubscriptionPlans() {
                                 </div>
                               )}
 
-                              {/* 3. SUBSCRIPTION HISTORY */}
+                              {/* 3. SUBSCRIPTION & GST INVOICE HISTORY */}
                               {history.length > 0 && (
                                 <div className="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-xs space-y-3">
-                                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 pb-1 border-b border-slate-100">
-                                    License & Payment History
-                                  </h3>
+                                  <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-100">
+                                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                                      License & Payment History
+                                    </h3>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        try {
+                                          const r = await api.post('/admin/subscription/reconcile');
+                                          toastSuccess(r.data?.message || 'Synced with Razorpay');
+                                          fetchSubscription();
+                                        } catch (err) {
+                                          toastError(err.response?.data?.error || 'Sync failed');
+                                        }
+                                      }}
+                                      className="text-[10px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-lg border border-indigo-200 inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <RefreshCw className="w-3 h-3" />
+                                      <span>Sync Status</span>
+                                    </button>
+                                  </div>
                                   <div className="space-y-2 divide-y divide-slate-100">
-                                    {history.map((h) => (
-                                      <div key={h.id} className="pt-2 flex items-center justify-between text-xs">
-                                        <div>
-                                          <span className="font-bold text-slate-800 block">{h.planName}</span>
-                                          <div className="flex items-center gap-2 mt-0.5">
-                                            <span className="text-[10px] text-slate-400">
-                                              {new Date(h.startDate).toLocaleDateString('en-IN')} -{' '}
-                                              {new Date(h.endDate).toLocaleDateString('en-IN')}
-                                            </span>
-                                            {h.transactionRef && (
-                                              <span className="text-[9px] font-mono text-emerald-700 bg-emerald-50 px-1 rounded">
-                                                Ref: {h.transactionRef}
+                                    {history.map((h) => {
+                                      const matchedPay = paymentRecords.find(
+                                        (pr) =>
+                                          (pr.subscriptionId && String(pr.subscriptionId) === String(h.id)) ||
+                                          (h.transactionRef && pr.razorpayPaymentId === h.transactionRef)
+                                      );
+                                      return (
+                                        <div key={h.id} className="pt-2 flex items-center justify-between gap-2 text-xs">
+                                          <div className="min-w-0">
+                                            <span className="font-bold text-slate-800 block">{h.planName}</span>
+                                            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                                              <span className="text-[10px] text-slate-400">
+                                                {new Date(h.startDate).toLocaleDateString('en-IN')} -{' '}
+                                                {new Date(h.endDate).toLocaleDateString('en-IN')}
                                               </span>
+                                              {h.transactionRef && (
+                                                <span className="text-[9px] font-mono text-emerald-700 bg-emerald-50 px-1 rounded">
+                                                  Ref: {h.transactionRef}
+                                                </span>
+                                              )}
+                                              {(matchedPay?.invoiceNumber || h.gstInvoiceNumber) && (
+                                                <span className="text-[9px] font-mono text-indigo-700 bg-indigo-50 px-1 rounded">
+                                                  GST: {matchedPay?.invoiceNumber || h.gstInvoiceNumber}
+                                                </span>
+                                              )}
+                                            </div>
+                                          </div>
+                                          <div className="flex items-center gap-2 shrink-0">
+                                            {matchedPay?.id && Number(h.amountPaid) > 0 && (
+                                              <button
+                                                type="button"
+                                                onClick={async () => {
+                                                  try {
+                                                    const pdfRes = await api.get(`/admin/subscription/invoice/${matchedPay.id}/pdf`, { responseType: 'blob' });
+                                                    const url = window.URL.createObjectURL(new Blob([pdfRes.data], { type: 'application/pdf' }));
+                                                    const link = document.createElement('a');
+                                                    link.href = url;
+                                                    link.setAttribute('download', `${matchedPay.invoiceNumber || `Invoice-${matchedPay.id}`}.pdf`);
+                                                    document.body.appendChild(link);
+                                                    link.click();
+                                                    link.remove();
+                                                    window.URL.revokeObjectURL(url);
+                                                  } catch (err) {
+                                                    toastError('Failed to download GST invoice PDF');
+                                                  }
+                                                }}
+                                                className="px-2 py-1 text-[10px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                                                title="Download GST Tax Invoice PDF"
+                                              >
+                                                <Download className="w-3 h-3 text-emerald-600" />
+                                                <span>GST PDF</span>
+                                              </button>
                                             )}
+                                            <div className="text-right">
+                                              <span className="font-black text-slate-900 block">
+                                                {h.amountPaid === 0 ? 'Free' : `₹${h.amountPaid}`}
+                                              </span>
+                                              <span className="text-[10px] text-emerald-700 uppercase font-bold">
+                                                {h.status} • {h.paymentMethod}
+                                              </span>
+                                            </div>
                                           </div>
                                         </div>
-                                        <div className="text-right">
-                                          <span className="font-black text-slate-900 block">
-                                            {h.amountPaid === 0 ? 'Free' : `₹${h.amountPaid}`}
-                                          </span>
-                                          <span className="text-[10px] text-emerald-700 uppercase font-bold">
-                                            {h.status} • {h.paymentMethod}
-                                          </span>
-                                        </div>
-                                      </div>
-                                    ))}
+                                      );
+                                    })}
                                   </div>
                                 </div>
                               )}

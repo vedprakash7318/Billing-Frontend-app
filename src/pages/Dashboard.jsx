@@ -566,27 +566,31 @@ export default function Dashboard() {
         /* ==================== STORE ADMIN EXECUTIVE DASHBOARD ==================== */
         <div className="space-y-3.5 pb-6">
 
-        {/* 1. SUBSCRIPTION EXPIRY ALERT (ONLY IF <= 10 DAYS & AUTOPAY IS NOT ACTIVE) */}
-        {sub?.isExpiringSoon && !sub?.isAutoPayProtected && !sub?.isAutoPayEnabled && !(currentUser?.tenant?.isAutoPayEnabled && currentUser?.tenant?.autoPayStatus === 'ACTIVE') && (
-          <div className="bg-amber-500/10 border border-amber-500/40 rounded-2xl p-3 flex items-center justify-between gap-2.5">
+        {/* 1. SUBSCRIPTION URGENT WARNING / EXPIRY ALERT */}
+        {sub && !sub?.isAutoPayProtected && !sub?.isAutoPayEnabled && !(currentUser?.tenant?.isAutoPayEnabled && currentUser?.tenant?.autoPayStatus === 'ACTIVE') && (sub.isExpiringSoon || (typeof sub.daysRemaining === 'number' && sub.daysRemaining <= 7) || sub.isGracePeriod || sub.isExpired) && (
+          <div className={`${sub.isGracePeriod || sub.daysRemaining <= 1 ? 'bg-rose-500/10 border-rose-500/40' : 'bg-amber-500/10 border-amber-500/40'} border rounded-2xl p-3 flex items-center justify-between gap-2.5`}>
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+              <div className={`w-8 h-8 rounded-xl ${sub.isGracePeriod || sub.daysRemaining <= 1 ? 'bg-rose-600' : 'bg-amber-500'} text-white flex items-center justify-center shrink-0`}>
                 <AlertTriangle className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <span className="text-xs font-black text-amber-900 block truncate">
-                  Subscription Expire in {sub.daysRemaining} {sub.daysRemaining === 1 ? 'day' : 'days'}
+                <span className={`text-xs font-black block truncate ${sub.isGracePeriod || sub.daysRemaining <= 1 ? 'text-rose-900' : 'text-amber-900'}`}>
+                  {sub.isGracePeriod
+                    ? 'Grace Period Active (Read-Only) — Renew Now to restore billing'
+                    : sub.daysRemaining <= 1
+                      ? `Urgent: Plan Expires ${sub.daysRemaining <= 0 ? 'Today' : 'Tomorrow'}!`
+                      : `Subscription Expire in ${sub.daysRemaining} ${sub.daysRemaining === 1 ? 'day' : 'days'}`}
                 </span>
-                <span className="text-[11px] text-amber-800 block truncate">
-                  Plan: {sub.planName} • Renew to keep POS active
+                <span className={`text-[11px] block truncate ${sub.isGracePeriod || sub.daysRemaining <= 1 ? 'text-rose-800' : 'text-amber-800'}`}>
+                  Plan: {sub.planName} • {sub.isGracePeriod ? 'View bills & CSV export active; creating new bills paused' : 'Enable UPI AutoPay or renew now to keep POS active'}
                 </span>
               </div>
             </div>
             <Link
               to="/subscription"
-              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-black rounded-lg shrink-0"
+              className={`px-3 py-1.5 ${sub.isGracePeriod || sub.daysRemaining <= 1 ? 'bg-rose-600 hover:bg-rose-700' : 'bg-amber-600 hover:bg-amber-700'} text-white text-[11px] font-black rounded-lg shrink-0`}
             >
-              Renew →
+              Renew Now →
             </Link>
           </div>
         )}
