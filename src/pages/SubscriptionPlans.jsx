@@ -1034,16 +1034,38 @@ export default function SubscriptionPlans() {
 
                                   {/* Single Clean Action Bar */}
                                   <div className="w-full sm:w-auto shrink-0 flex flex-wrap sm:flex-nowrap items-center gap-2 pt-1 sm:pt-0">
-                                    {autoPayInfo.status === 'PAYMENT_FAILED' && autoPayInfo.paymentUrl && (
-                                      <a
-                                        href={autoPayInfo.paymentUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="flex-1 sm:flex-initial h-10 px-4 rounded-xl text-xs font-black text-white bg-gradient-to-r from-amber-600 to-rose-600 hover:from-amber-700 hover:to-rose-700 shadow-md transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-                                      >
-                                        <Zap className="w-3.5 h-3.5 fill-white shrink-0" />
-                                        <span>Pay Pending ₹{Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} ↗</span>
-                                      </a>
+                                    {autoPayInfo.status === 'PAYMENT_FAILED' && (
+                                      autoPayInfo.paymentUrl ? (
+                                        <a
+                                          href={autoPayInfo.paymentUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="flex-1 sm:flex-initial h-10 px-4 rounded-xl text-xs font-black text-white bg-gradient-to-r from-amber-600 to-rose-600 hover:from-amber-700 hover:to-rose-700 shadow-md transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                                        >
+                                          <Zap className="w-3.5 h-3.5 fill-white shrink-0" />
+                                          <span>Pay Pending ₹{Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} ↗</span>
+                                        </a>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={async () => {
+                                            setTogglingAutoPay(true);
+                                            try {
+                                              await api.post('/admin/subscription/reconcile');
+                                              await fetchSubscription();
+                                            } catch (err) {
+                                              toastError(err.response?.data?.error || 'Could not fetch Razorpay payment link');
+                                            } finally {
+                                              setTogglingAutoPay(false);
+                                            }
+                                          }}
+                                          disabled={togglingAutoPay}
+                                          className="flex-1 sm:flex-initial h-10 px-4 rounded-xl text-xs font-black text-white bg-gradient-to-r from-amber-600 to-rose-600 hover:from-amber-700 hover:to-rose-700 shadow-md transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                                        >
+                                          <RefreshCw className={`w-3.5 h-3.5 ${togglingAutoPay ? 'animate-spin' : ''}`} />
+                                          <span>{togglingAutoPay ? 'Fetching...' : 'Fetch Retry Pay Link'}</span>
+                                        </button>
+                                      )
                                     )}
 
                                     {(autoPayInfo.isEnabled || autoPayInfo.status === 'ACTIVE' || autoPayInfo.status === 'PAYMENT_FAILED') && (
@@ -1072,7 +1094,7 @@ export default function SubscriptionPlans() {
                                       </button>
                                     )}
 
-                                    {autoPayInfo.canSetup && autoPayInfo.status !== 'ACTIVE' && !(autoPayInfo.status === 'PAYMENT_FAILED' && autoPayInfo.paymentUrl) && (
+                                    {autoPayInfo.canSetup && autoPayInfo.status !== 'ACTIVE' && autoPayInfo.status !== 'PAYMENT_FAILED' && (
                                       <button
                                         type="button"
                                         disabled={togglingAutoPay || !autoPayConsent}
@@ -1139,7 +1161,7 @@ export default function SubscriptionPlans() {
                                       </div>
                                     </div>
 
-                                    {autoPayInfo.status !== 'ACTIVE' && !(autoPayInfo.status === 'PAYMENT_FAILED' && autoPayInfo.paymentUrl) && (
+                                    {autoPayInfo.status !== 'ACTIVE' && autoPayInfo.status !== 'PAYMENT_FAILED' && (
                                       <label className="flex items-start gap-2.5 cursor-pointer select-none bg-white rounded-xl p-2.5 border border-indigo-200 hover:border-indigo-400 transition-colors">
                                         <input
                                           type="checkbox"
