@@ -1140,23 +1140,24 @@ export default function SubscriptionPlans() {
                                           <Calendar className="w-3 h-3 text-indigo-500 shrink-0" />
                                           <span>
                                             {autoPayInfo.nextDebitDate
-                                              ? current?.durationType === 'MINUTES'
-                                                ? new Date(autoPayInfo.nextDebitDate).toLocaleString('en-IN', {
-                                                    day: '2-digit',
-                                                    month: 'short',
-                                                    hour: '2-digit',
-                                                    minute: '2-digit',
-                                                  })
-                                                : new Date(autoPayInfo.nextDebitDate).toLocaleDateString('en-IN', {
-                                                    day: '2-digit',
-                                                    month: 'short',
-                                                    year: 'numeric',
-                                                  })
+                                              ? new Date(autoPayInfo.nextDebitDate).toLocaleString('en-IN', {
+                                                  day: '2-digit',
+                                                  month: 'short',
+                                                  year: 'numeric',
+                                                  hour: '2-digit',
+                                                  minute: '2-digit',
+                                                })
                                               : 'On Plan Expiry'}
                                           </span>
                                         </div>
                                       </div>
                                     </div>
+
+                                    {autoPayInfo.isIntroAutoPayPlan && (
+                                      <p className="text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 leading-relaxed">
+                                        ✅ <strong>1-Day Intro → 30-Day Monthly AutoPay:</strong> Pehla auto-debit (~25.5 ghante / 1 din baad, NPCI 24h PDN complete hote hi) <strong>₹1</strong> deduct hoga aur aapka <strong>30 Days (Monthly)</strong> plan automatically active ho jayega!
+                                      </p>
+                                    )}
 
                                     {current?.durationType === 'MINUTES' && (autoPayInfo.status === 'ACTIVE' || autoPayInfo.canSetup) && (
                                       <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 leading-relaxed">
