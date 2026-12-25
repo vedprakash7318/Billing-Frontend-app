@@ -560,8 +560,10 @@ export default function SubscriptionPlans() {
   const isExpired = Boolean(!isAutoPayProtected && !isGracePeriod && accessInfo.isExpired);
   const isCancelledAtCycleEnd = Boolean(current?.cancelAtCycleEnd || current?.status === 'CANCELLED_AT_CYCLE_END');
   const graceEndDate = data?.graceEndDate || current?.graceEndDate || accessInfo.graceEndDate;
-  const graceDaysTotal = data?.graceDaysTotal ?? current?.graceDaysTotal ?? 4;
-  const graceDaysRemaining = data?.graceDaysRemaining ?? current?.graceDaysRemaining ?? (graceEndDate ? Math.max(0, Math.ceil((new Date(graceEndDate).getTime() - Date.now()) / 86400000)) : graceDaysTotal);
+  const graceDaysTotal = Math.max(0, Number(data?.graceDaysTotal ?? current?.graceDaysTotal ?? 0));
+  const graceDaysRemaining = graceDaysTotal > 0
+    ? (data?.graceDaysRemaining ?? current?.graceDaysRemaining ?? (graceEndDate ? Math.max(0, Math.ceil((new Date(graceEndDate).getTime() - Date.now()) / 86400000)) : graceDaysTotal))
+    : 0;
   const hasActivePaidPlan = Boolean(current && current.status === 'ACTIVE' && !isTrial && !isExpired && !isGracePeriod);
   // Merchants can ALWAYS renew, add days, or upgrade; existing days stack cleanly!
   const isRenewalAllowed = true;
@@ -693,7 +695,7 @@ export default function SubscriptionPlans() {
               </div>
 
               {/* Validity & Grace Details */}
-              <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+              <div className={`mt-3 grid grid-cols-2 ${graceDaysTotal > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-2.5 text-xs`}>
                 <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
                   <span className="text-[10px] text-slate-400 block font-medium">Valid From</span>
                   <span className="font-bold text-slate-200">
@@ -716,16 +718,18 @@ export default function SubscriptionPlans() {
                   </span>
                 </div>
 
-                <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
-                  <span className="text-[10px] text-slate-400 block font-medium">
-                    Grace ({daysRemaining <= 0 ? `${graceDaysRemaining}/${graceDaysTotal}d left` : `${graceDaysTotal} Days`})
-                  </span>
-                  <span className="font-bold text-amber-300 block">
-                    {graceEndDate
-                      ? `Ends ${new Date(graceEndDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
-                      : `${graceDaysTotal} Days`}
-                  </span>
-                </div>
+                {graceDaysTotal > 0 && (
+                  <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
+                    <span className="text-[10px] text-slate-400 block font-medium">
+                      Grace ({daysRemaining <= 0 ? `${graceDaysRemaining}/${graceDaysTotal}d left` : `${graceDaysTotal} Days`})
+                    </span>
+                    <span className="font-bold text-amber-300 block">
+                      {graceEndDate
+                        ? `Ends ${new Date(graceEndDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
+                        : `${graceDaysTotal} Days`}
+                    </span>
+                  </div>
+                )}
 
                 <div className="bg-white/5 rounded-2xl p-3 border border-white/10">
                   <span className="text-[10px] text-slate-400 block font-medium">Status</span>
@@ -1184,7 +1188,7 @@ export default function SubscriptionPlans() {
                                 </div>
                               )}
 
-                              {isGracePeriod && (
+                              {isGracePeriod && graceDaysTotal > 0 && (
                                 <div className="p-4 bg-amber-50 border border-amber-300 text-amber-950 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
                                   <div className="flex items-start gap-3">
                                     <div className="w-9 h-9 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 mt-0.5">
@@ -1225,7 +1229,9 @@ export default function SubscriptionPlans() {
                                     </div>
                                     <div>
                                       <h4 className="text-sm font-black text-rose-950">
-                                        Subscription & Grace Period Expired — Renewal Required
+                                        {graceDaysTotal > 0
+                                          ? 'Subscription & Grace Period Expired — Renewal Required'
+                                          : 'Subscription Expired — Renewal Required'}
                                       </h4>
                                       <p className="text-[11px] text-rose-800 mt-0.5 leading-relaxed">
                                         Billing access is paused, and all your existing store data remains safely preserved for at least 90 days. Renew below to restore full POS & staff access, and enable UPI AutoPay after activation for uninterrupted renewals.
