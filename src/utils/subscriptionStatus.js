@@ -3,7 +3,7 @@
  * Supports: ACTIVE | CANCELLED_AT_CYCLE_END | GRACE (Read-Only) | EXPIRED (Paywall)
  */
 export function hasAutoPayProtection(sub, tenant = null) {
-  if (sub?.isAutoPayProtected) return true;
+  if (typeof sub?.isAutoPayProtected === 'boolean') return sub.isAutoPayProtected;
   if (sub?.status === 'HALTED' || sub?.status === 'GRACE' || sub?.status === 'EXPIRED') return false;
   const apStatus = tenant?.autoPayStatus || sub?.autoPayStatus;
   if (apStatus === 'CANCELLED' || apStatus === 'REVOKED' || apStatus === 'PAYMENT_FAILED' || apStatus === 'PAUSED') {

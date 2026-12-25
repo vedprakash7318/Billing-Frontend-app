@@ -549,12 +549,9 @@ export default function SubscriptionPlans() {
   const accessInfo = getSubscriptionAccessInfo(current, null, Boolean(data));
   const daysRemaining = typeof data?.daysRemaining === 'number' ? data.daysRemaining : (current?.daysRemaining ?? null);
   const isAutoPayProtected = Boolean(
-    current?.isAutoPayProtected ||
-      ((data?.isAutoPayEnabled || autoPayInfo.isEnabled || autoPayInfo.status === 'ACTIVE') &&
-        autoPayInfo.status !== 'CANCELLED' &&
-        autoPayInfo.status !== 'REVOKED' &&
-        autoPayInfo.status !== 'PAYMENT_FAILED' &&
-        current?.status !== 'HALTED')
+    data
+      ? (current?.isAutoPayProtected ?? false)
+      : accessInfo.isAutoPayProtected
   );
   const isGracePeriod = Boolean(!isAutoPayProtected && (data?.isGracePeriod || accessInfo.isGracePeriod));
   const isExpired = Boolean(!isAutoPayProtected && !isGracePeriod && accessInfo.isExpired);
@@ -1143,16 +1140,29 @@ export default function SubscriptionPlans() {
                                           <Calendar className="w-3 h-3 text-indigo-500 shrink-0" />
                                           <span>
                                             {autoPayInfo.nextDebitDate
-                                              ? new Date(autoPayInfo.nextDebitDate).toLocaleDateString('en-IN', {
-                                                  day: '2-digit',
-                                                  month: 'short',
-                                                  year: 'numeric',
-                                                })
+                                              ? current?.durationType === 'MINUTES'
+                                                ? new Date(autoPayInfo.nextDebitDate).toLocaleString('en-IN', {
+                                                    day: '2-digit',
+                                                    month: 'short',
+                                                    hour: '2-digit',
+                                                    minute: '2-digit',
+                                                  })
+                                                : new Date(autoPayInfo.nextDebitDate).toLocaleDateString('en-IN', {
+                                                    day: '2-digit',
+                                                    month: 'short',
+                                                    year: 'numeric',
+                                                  })
                                               : 'On Plan Expiry'}
                                           </span>
                                         </div>
                                       </div>
                                     </div>
+
+                                    {current?.durationType === 'MINUTES' && (autoPayInfo.status === 'ACTIVE' || autoPayInfo.canSetup) && (
+                                      <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 leading-relaxed">
+                                        ⚠️ <strong>Razorpay / NPCI UPI AutoPay Rule:</strong> Live UPI AutoPay minimum cycle <strong>7 Days (Weekly)</strong> hota hai aur har debit se 24 ghante pehle Pre-Debit Notification (PDN) jaata hai. 5-min test plan par sirf ₹1 mandate verify hota hai — 5 min me auto-debit nahi hota; plan 5 min baad expire hone par Renew Now karein.
+                                      </p>
+                                    )}
 
                                     {autoPayInfo.status !== 'ACTIVE' && autoPayInfo.status !== 'PAYMENT_FAILED' && (
                                       <label className="flex items-start gap-2.5 cursor-pointer select-none bg-white rounded-xl p-2.5 border border-indigo-200 hover:border-indigo-400 transition-colors">
