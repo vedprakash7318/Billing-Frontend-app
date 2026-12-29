@@ -63,6 +63,7 @@ function formatDateGroupLabel(dateKey) {
 
 const HISTORY_TYPE_META = {
   PLAN_PURCHASE: { label: 'Plan Purchase', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  ADMIN_ASSIGNED: { label: 'Super Admin', cls: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
   AUTOPAY_VERIFICATION: { label: 'AutoPay ₹1 Verify', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   AUTOPAY_RENEWAL: { label: 'AutoPay Renewal', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
   BOOSTER_RECHARGE: { label: 'Booster Pack', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
@@ -82,8 +83,14 @@ function buildFallbackPaymentHistory(payload) {
   const rows = [];
 
   for (const pr of paymentRecords) {
+    const isSuperAdminPr =
+      pr.type === 'ADMIN_ASSIGNED' ||
+      pr.verifiedVia === 'SUPER_ADMIN' ||
+      pr.verifiedVia === 'MANUAL' ||
+      /extended with|super admin/i.test(pr.notes || '');
+    const resolvedType = isSuperAdminPr ? 'ADMIN_ASSIGNED' : (pr.type || 'PLAN_PURCHASE');
     const canConsumeSub =
-      pr.status === 'SUCCESS' && (pr.type === 'PLAN_PURCHASE' || pr.type === 'AUTOPAY_RENEWAL');
+      pr.status === 'SUCCESS' && (resolvedType === 'PLAN_PURCHASE' || resolvedType === 'AUTOPAY_RENEWAL' || resolvedType === 'ADMIN_ASSIGNED');
     const linkedSub = canConsumeSub
       ? (pr.subscriptionId && subsById.get(String(pr.subscriptionId))) ||
         (pr.razorpayPaymentId && subsByTx.get(String(pr.razorpayPaymentId))) ||
@@ -95,7 +102,7 @@ function buildFallbackPaymentHistory(payload) {
       id: `pay_${pr.id}`,
       paymentRecordId: String(pr.id),
       source: 'PAYMENT',
-      type: pr.type || 'PLAN_PURCHASE',
+      type: resolvedType,
       status: pr.status || 'SUCCESS',
       cycleStatus: linkedSub?.status || pr.status || 'SUCCESS',
       title: linkedSub?.planName || pr.planName || 'Payment',
@@ -107,9 +114,9 @@ function buildFallbackPaymentHistory(payload) {
       endDate: linkedSub?.endDate || null,
       razorpayPaymentId: pr.razorpayPaymentId || '',
       razorpayOrderId: pr.razorpayOrderId || '',
-      razorpaySubscriptionId: pr.razorpaySubscriptionId || '',
-      invoiceNumber: pr.status === 'SUCCESS' ? pr.invoiceNumber || linkedSub?.gstInvoiceNumber || '' : '',
-      canDownloadReceipt: Boolean(pr.status === 'SUCCESS' && Number(pr.amount || 0) > 0),
+      razorpaySubscriptionId: resolvedType === 'ADMIN_ASSIGNED' ? '' : (pr.razorpaySubscriptionId || ''),
+      invoiceNumber: pr.status === 'SUCCESS' ? pr.invoiceNumber || (linkedSub && resolvedType !== 'ADMIN_ASSIGNED' ? linkedSub.gstInvoiceNumber : '') || '' : '',
+      canDownloadReceipt: Boolean(pr.status === 'SUCCESS' && Number(pr.amount || 0) > 0 && resolvedType !== 'ADMIN_ASSIGNED'),
       createdAt: createdAtVal,
       dateKey: getISTDateKey(createdAtVal),
     });
@@ -118,25 +125,37 @@ function buildFallbackPaymentHistory(payload) {
   for (const h of history) {
     if (matchedSubIds.has(String(h.id))) continue;
     const isFree = Number(h.amountPaid || 0) === 0;
+    const isSuperAdminSub =
+      h.paymentMode === 'MANUAL' ||
+      h.paymentMethod === 'MANUAL' ||
+      /extended with|super admin/i.test(h.notes || '') ||
+      (h.paymentMode === 'AUTOPAY' && !h.transactionRef && !/autopay.*renew/i.test(h.notes || ''));
+    const resolvedSubType = isSuperAdminSub
+      ? 'ADMIN_ASSIGNED'
+      : isFree
+        ? 'FREE_TRIAL'
+        : h.paymentMode === 'AUTOPAY'
+          ? 'AUTOPAY_RENEWAL'
+          : 'PLAN_PURCHASE';
     const createdAtVal = h.createdAt || h.startDate || new Date();
     rows.push({
       id: `sub_${h.id}`,
       paymentRecordId: null,
       source: 'SUBSCRIPTION',
-      type: isFree ? 'FREE_TRIAL' : h.paymentMode === 'AUTOPAY' ? 'AUTOPAY_RENEWAL' : 'PLAN_PURCHASE',
+      type: resolvedSubType,
       status: 'SUCCESS',
       cycleStatus: h.status || 'ACTIVE',
       title: h.planName || 'Subscription Plan',
       cycleLabel: '',
-      description: '',
+      description: h.notes || (isSuperAdminSub ? 'Super Admin Activated Plan' : ''),
       amount: Number(h.amountPaid || 0),
-      paymentMethod: h.paymentMethod || (isFree ? 'FREE' : 'MANUAL'),
+      paymentMethod: h.paymentMethod || (isSuperAdminSub ? 'MANUAL' : isFree ? 'FREE' : 'MANUAL'),
       startDate: h.startDate || null,
       endDate: h.endDate || null,
       razorpayPaymentId: h.transactionRef || '',
       razorpayOrderId: '',
       razorpaySubscriptionId: '',
-      invoiceNumber: h.gstInvoiceNumber || '',
+      invoiceNumber: isSuperAdminSub ? '' : (h.gstInvoiceNumber || ''),
       canDownloadReceipt: false,
       createdAt: createdAtVal,
       dateKey: getISTDateKey(createdAtVal),
@@ -2343,6 +2362,7 @@ export default function SubscriptionPlans() {
                                       >
                                         <option value="ALL">All Types</option>
                                         <option value="PLAN_PURCHASE">Plan Purchase</option>
+                                        <option value="ADMIN_ASSIGNED">Super Admin Activated</option>
                                         <option value="AUTOPAY_VERIFICATION">AutoPay ₹1 Verify</option>
                                         <option value="AUTOPAY_RENEWAL">AutoPay Renewal</option>
                                         <option value="BOOSTER_RECHARGE">Booster Pack</option>
@@ -2507,8 +2527,8 @@ export default function SubscriptionPlans() {
                                                       )}
                                                     </div>
 
-                                                    {item.description && (isFailed || isPending) && (
-                                                      <p className={`text-[10px] leading-snug ${isFailed ? 'text-rose-700' : 'text-amber-800'}`}>
+                                                    {item.description && (isFailed || isPending || item.type === 'ADMIN_ASSIGNED' || item.type === 'FREE_TRIAL' || item.type === 'BOOSTER_RECHARGE') && (
+                                                      <p className={`text-[10px] leading-snug ${isFailed ? 'text-rose-700' : isPending ? 'text-amber-800' : 'text-slate-600'}`}>
                                                         {item.description}
                                                       </p>
                                                     )}
