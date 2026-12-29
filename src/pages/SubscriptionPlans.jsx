@@ -25,7 +25,6 @@ import {
   Coins,
   X,
   Download,
-  Filter,
   XCircle,
 } from 'lucide-react';
 import api, { readApiCache, invalidateApiCache } from '../services/api';
@@ -272,7 +271,6 @@ export default function SubscriptionPlans() {
   const [historyDateFilter, setHistoryDateFilter] = useState('ALL'); // ALL | TODAY | 7D | 30D | CUSTOM
   const [historyFromDate, setHistoryFromDate] = useState('');
   const [historyToDate, setHistoryToDate] = useState('');
-  const [historyTypeFilter, setHistoryTypeFilter] = useState('ALL');
   const lastCheckoutFailureRef = useRef(null);
 
   const showStatusAlert = (type, text) => {
@@ -1162,9 +1160,6 @@ export default function SubscriptionPlans() {
     const min30dKey = getISTDateKey(new Date(Date.now() - 29 * 86400000));
 
     return allPaymentHistory.filter((item) => {
-      if (historyTypeFilter !== 'ALL' && item.type !== historyTypeFilter) {
-        return false;
-      }
       const dKey = item.dateKey || getISTDateKey(item.createdAt);
       if (historyDateFilter === 'TODAY' && dKey !== todayKey) return false;
       if (historyDateFilter === '7D' && dKey < min7dKey) return false;
@@ -1175,7 +1170,7 @@ export default function SubscriptionPlans() {
       }
       return true;
     });
-  }, [allPaymentHistory, historyTypeFilter, historyDateFilter, historyFromDate, historyToDate]);
+  }, [allPaymentHistory, historyDateFilter, historyFromDate, historyToDate]);
 
   const historyStatusCounts = useMemo(() => {
     const counts = { ALL: dateAndTypeFilteredHistory.length, SUCCESS: 0, PENDING: 0, FAILED: 0 };
@@ -2363,23 +2358,6 @@ export default function SubscriptionPlans() {
                                         </button>
                                       ))}
                                     </div>
-
-                                    <div className="flex items-center gap-2">
-                                      <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                      <select
-                                        value={historyTypeFilter}
-                                        onChange={(e) => setHistoryTypeFilter(e.target.value)}
-                                        className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-700 focus:outline-none focus:border-indigo-500"
-                                      >
-                                        <option value="ALL">All Types</option>
-                                        <option value="PLAN_PURCHASE">Plan Purchase</option>
-                                        <option value="ADMIN_ASSIGNED">Super Admin Activated</option>
-                                        <option value="AUTOPAY_VERIFICATION">AutoPay ₹1 Verify</option>
-                                        <option value="AUTOPAY_RENEWAL">AutoPay Renewal</option>
-                                        <option value="BOOSTER_RECHARGE">Booster Pack</option>
-                                        <option value="FREE_TRIAL">Free / Trial</option>
-                                      </select>
-                                    </div>
                                   </div>
 
                                   {historyDateFilter === 'CUSTOM' && (
@@ -2423,13 +2401,12 @@ export default function SubscriptionPlans() {
                                       <p className="text-xs font-bold text-slate-500">
                                         Is filter ke liye koi {historyStatusFilter !== 'ALL' ? historyStatusFilter.toLowerCase() : ''} payment history nahi mili.
                                       </p>
-                                      {(historyStatusFilter !== 'ALL' || historyDateFilter !== 'ALL' || historyTypeFilter !== 'ALL') && (
+                                      {(historyStatusFilter !== 'ALL' || historyDateFilter !== 'ALL') && (
                                         <button
                                           type="button"
                                           onClick={() => {
                                             setHistoryStatusFilter('ALL');
                                             setHistoryDateFilter('ALL');
-                                            setHistoryTypeFilter('ALL');
                                             setHistoryFromDate('');
                                             setHistoryToDate('');
                                           }}
