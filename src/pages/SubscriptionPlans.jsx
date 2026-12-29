@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import AppLayout from '../components/AppLayout';
 import { SubscriptionSkeleton } from '../components/Skeletons';
@@ -25,10 +25,157 @@ import {
   Coins,
   X,
   Download,
+  Filter,
+  XCircle,
 } from 'lucide-react';
-import api, { readApiCache } from '../services/api';
+import api, { readApiCache, invalidateApiCache } from '../services/api';
 import { confirmDialog, toastSuccess, toastError } from '../utils/alerts';
 import { getSubscriptionAccessInfo } from '../utils/subscriptionStatus';
+
+function getISTDateKey(dateInput = new Date()) {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(dateInput));
+  } catch {
+    return new Date(dateInput).toISOString().slice(0, 10);
+  }
+}
+
+function formatDateGroupLabel(dateKey) {
+  if (!dateKey) return 'Unknown Date';
+  const todayKey = getISTDateKey(new Date());
+  const yesterdayKey = getISTDateKey(new Date(Date.now() - 86400000));
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const formatted = new Date(Date.UTC(y, (m || 1) - 1, d || 1)).toLocaleDateString('en-IN', {
+    timeZone: 'UTC',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+  if (dateKey === todayKey) return `Today • ${formatted}`;
+  if (dateKey === yesterdayKey) return `Yesterday • ${formatted}`;
+  return formatted;
+}
+
+const HISTORY_TYPE_META = {
+  PLAN_PURCHASE: { label: 'Plan Purchase', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  AUTOPAY_VERIFICATION: { label: 'AutoPay ₹1 Verify', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  AUTOPAY_RENEWAL: { label: 'AutoPay Renewal', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
+  BOOSTER_RECHARGE: { label: 'Booster Pack', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  FREE_TRIAL: { label: 'Free / Trial', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+};
+
+function buildFallbackPaymentHistory(payload) {
+  if (Array.isArray(payload?.paymentHistory)) {
+    return payload.paymentHistory;
+  }
+  const history = payload?.history || [];
+  const paymentRecords = payload?.paymentRecords || [];
+  const rechargeHistory = payload?.rechargeHistory || [];
+  const subsById = new Map(history.map((h) => [String(h.id), h]));
+  const subsByTx = new Map(history.filter((h) => h.transactionRef).map((h) => [String(h.transactionRef), h]));
+  const matchedSubIds = new Set();
+  const rows = [];
+
+  for (const pr of paymentRecords) {
+    const canConsumeSub =
+      pr.status === 'SUCCESS' && (pr.type === 'PLAN_PURCHASE' || pr.type === 'AUTOPAY_RENEWAL');
+    const linkedSub = canConsumeSub
+      ? (pr.subscriptionId && subsById.get(String(pr.subscriptionId))) ||
+        (pr.razorpayPaymentId && subsByTx.get(String(pr.razorpayPaymentId))) ||
+        null
+      : null;
+    if (linkedSub) matchedSubIds.add(String(linkedSub.id));
+    const createdAtVal = pr.createdAt || linkedSub?.createdAt || new Date();
+    rows.push({
+      id: `pay_${pr.id}`,
+      paymentRecordId: String(pr.id),
+      source: 'PAYMENT',
+      type: pr.type || 'PLAN_PURCHASE',
+      status: pr.status || 'SUCCESS',
+      cycleStatus: linkedSub?.status || pr.status || 'SUCCESS',
+      title: linkedSub?.planName || pr.planName || 'Payment',
+      cycleLabel: pr.cycleLabel || '',
+      description: pr.notes || '',
+      amount: Number(pr.amount ?? linkedSub?.amountPaid ?? 0),
+      paymentMethod: pr.paymentMethod || linkedSub?.paymentMethod || 'RAZORPAY',
+      startDate: linkedSub?.startDate || null,
+      endDate: linkedSub?.endDate || null,
+      razorpayPaymentId: pr.razorpayPaymentId || '',
+      razorpayOrderId: pr.razorpayOrderId || '',
+      razorpaySubscriptionId: pr.razorpaySubscriptionId || '',
+      invoiceNumber: pr.status === 'SUCCESS' ? pr.invoiceNumber || linkedSub?.gstInvoiceNumber || '' : '',
+      canDownloadReceipt: Boolean(pr.status === 'SUCCESS' && Number(pr.amount || 0) > 0),
+      createdAt: createdAtVal,
+      dateKey: getISTDateKey(createdAtVal),
+    });
+  }
+
+  for (const h of history) {
+    if (matchedSubIds.has(String(h.id))) continue;
+    const isFree = Number(h.amountPaid || 0) === 0;
+    const createdAtVal = h.createdAt || h.startDate || new Date();
+    rows.push({
+      id: `sub_${h.id}`,
+      paymentRecordId: null,
+      source: 'SUBSCRIPTION',
+      type: isFree ? 'FREE_TRIAL' : h.paymentMode === 'AUTOPAY' ? 'AUTOPAY_RENEWAL' : 'PLAN_PURCHASE',
+      status: 'SUCCESS',
+      cycleStatus: h.status || 'ACTIVE',
+      title: h.planName || 'Subscription Plan',
+      cycleLabel: '',
+      description: '',
+      amount: Number(h.amountPaid || 0),
+      paymentMethod: h.paymentMethod || (isFree ? 'FREE' : 'MANUAL'),
+      startDate: h.startDate || null,
+      endDate: h.endDate || null,
+      razorpayPaymentId: h.transactionRef || '',
+      razorpayOrderId: '',
+      razorpaySubscriptionId: '',
+      invoiceNumber: h.gstInvoiceNumber || '',
+      canDownloadReceipt: false,
+      createdAt: createdAtVal,
+      dateKey: getISTDateKey(createdAtVal),
+    });
+  }
+
+  for (const r of rechargeHistory) {
+    const alreadyExists = rows.some(
+      (row) => row.type === 'BOOSTER_RECHARGE' && r.transactionRef && row.razorpayPaymentId === r.transactionRef
+    );
+    if (alreadyExists) continue;
+    const createdAtVal = r.createdAt || new Date();
+    rows.push({
+      id: `addon_${r.id}`,
+      paymentRecordId: null,
+      source: 'ADDON',
+      type: 'BOOSTER_RECHARGE',
+      status: 'SUCCESS',
+      cycleStatus: 'PAID',
+      title: r.packTitle || `${r.creditsAdded} ${r.type}`,
+      cycleLabel: `+${r.creditsAdded} ${r.type}`,
+      description: '',
+      amount: Number(r.amountPaid || 0),
+      paymentMethod: r.paymentMethod || 'UPI',
+      startDate: null,
+      endDate: null,
+      razorpayPaymentId: r.transactionRef || '',
+      razorpayOrderId: '',
+      razorpaySubscriptionId: '',
+      invoiceNumber: '',
+      canDownloadReceipt: false,
+      createdAt: createdAtVal,
+      dateKey: getISTDateKey(createdAtVal),
+    });
+  }
+
+  rows.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  return rows;
+}
 
 function buildAutoPayState(payload) {
   const ap = payload?.autoPay || {};
@@ -98,17 +245,42 @@ export default function SubscriptionPlans() {
         }
   );
   const [togglingAutoPay, setTogglingAutoPay] = useState(false);
-  const [statusAlert, setStatusAlert] = useState(null); // { type: 'success' | 'error', text: string }
+  const [statusAlert, setStatusAlert] = useState(null); // { type: 'success' | 'pending' | 'error', text: string }
+  const [verifyingMessage, setVerifyingMessage] = useState('');
+  const [syncingHistory, setSyncingHistory] = useState(false);
+  const [checkingItemId, setCheckingItemId] = useState(null);
+  const [historyStatusFilter, setHistoryStatusFilter] = useState('ALL'); // ALL | SUCCESS | PENDING | FAILED
+  const [historyDateFilter, setHistoryDateFilter] = useState('ALL'); // ALL | TODAY | 7D | 30D | CUSTOM
+  const [historyFromDate, setHistoryFromDate] = useState('');
+  const [historyToDate, setHistoryToDate] = useState('');
+  const [historyTypeFilter, setHistoryTypeFilter] = useState('ALL');
+  const lastCheckoutFailureRef = useRef(null);
 
   const showStatusAlert = (type, text) => {
     setStatusAlert({ type, text });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const pollCheckPending = async (params, attempts = 3) => {
+    for (let i = 0; i < attempts; i++) {
+      try {
+        const res = await api.post('/admin/subscription/check-pending', params, { timeout: 45000 });
+        if (res.data?.status === 'SUCCESS' || res.data?.status === 'FAILED' || res.data?.status === 'CANCELLED') {
+          return res.data;
+        }
+      } catch {}
+      if (i < attempts - 1) {
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+    return { status: 'PENDING' };
+  };
+
   const syncLocalSubscriptionCache = (payload) => {
     try {
       const liveSub = payload?.currentSubscription || null;
       sessionStorage.removeItem('admin_sub_badge_cache');
+      invalidateApiCache(['/admin/stats']);
       if (liveSub) {
         sessionStorage.setItem(
           'admin_sub_badge_cache',
@@ -122,7 +294,8 @@ export default function SubscriptionPlans() {
           );
           storedUser.tenant.autoPayStatus =
             payload?.autoPay?.status || liveSub.autoPayStatus || (storedUser.tenant.isAutoPayEnabled ? 'ACTIVE' : 'INACTIVE');
-          storedUser.tenant.status = liveSub.status === 'EXPIRED' ? 'EXPIRED' : 'ACTIVE';
+          storedUser.tenant.graceEndDate = payload?.graceEndDate || liveSub.graceEndDate || null;
+          storedUser.tenant.status = liveSub.status === 'EXPIRED' ? 'EXPIRED' : liveSub.status === 'GRACE' ? 'GRACE' : 'ACTIVE';
           localStorage.setItem('client_admin_user', JSON.stringify(storedUser));
         }
       }
@@ -173,6 +346,8 @@ export default function SubscriptionPlans() {
     }
 
     setTogglingAutoPay(true);
+    setStatusAlert(null);
+    lastCheckoutFailureRef.current = null;
     try {
       const orderRes = await api.post('/admin/subscription/setup-autopay-order');
       if (!orderRes.data?.success) {
@@ -198,6 +373,8 @@ export default function SubscriptionPlans() {
 
       const confirmedAmount = displayAmount ?? plan?.price ?? autoPayInfo.targetAmount;
       const confirmedCycle = cycleLabel || autoPayInfo.targetCycle || '';
+      let handlerInvoked = false;
+
       const options = {
         key: keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
         name: store?.name || 'BillFlow Store',
@@ -215,21 +392,94 @@ export default function SubscriptionPlans() {
           color: '#4f46e5',
         },
         modal: {
-          ondismiss: () => {
-            setTogglingAutoPay(false);
+          ondismiss: async () => {
+            if (handlerInvoked) return;
+            const lastFail = lastCheckoutFailureRef.current;
+            if (!lastFail) {
+              await new Promise((r) => setTimeout(r, 1200));
+              if (handlerInvoked) return;
+            }
+            try {
+              setVerifyingMessage('Checking Razorpay status...');
+              const checkRes = await api.post(
+                '/admin/subscription/check-pending',
+                {
+                  orderId: orderId || '',
+                  subscriptionId: subscriptionId || '',
+                  failedPaymentId: lastFail?.paymentId || '',
+                  failureReason: lastFail?.description || '',
+                  dismissed: true,
+                },
+                { timeout: 45000 }
+              );
+              if (checkRes.data?.status === 'SUCCESS') {
+                const okMsg = checkRes.data.message || 'UPI AutoPay mandate authorized successfully!';
+                toastSuccess(okMsg);
+                showStatusAlert('success', okMsg);
+              } else if (checkRes.data?.status === 'PENDING') {
+                const pendMsg = checkRes.data.message || 'UPI AutoPay verification bank se pending hai.';
+                showStatusAlert('pending', pendMsg);
+              } else if (checkRes.data?.status === 'FAILED' || lastFail?.message) {
+                const errMsg = checkRes.data?.message || lastFail?.message || 'UPI AutoPay authorization was cancelled or failed.';
+                toastError(errMsg);
+                showStatusAlert('error', errMsg);
+              }
+            } catch {
+              if (lastFail?.message) {
+                toastError(lastFail.message);
+                showStatusAlert('error', lastFail.message);
+              }
+            } finally {
+              lastCheckoutFailureRef.current = null;
+              setVerifyingMessage('');
+              setTogglingAutoPay(false);
+              fetchSubscription();
+            }
           },
         },
         handler: async (response) => {
+          handlerInvoked = true;
+          lastCheckoutFailureRef.current = null;
+          setVerifyingMessage('Payment received! Verifying UPI AutoPay mandate...');
           try {
-            const verifyRes = await api.post('/admin/subscription/verify-autopay-mandate', {
-              razorpay_subscription_id: response.razorpay_subscription_id || subscriptionId,
-              subscriptionId,
-              razorpay_order_id: response.razorpay_order_id || orderId,
-              orderId,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              method: 'UPI (Google Pay / PhonePe)',
-            });
+            const verifyRes = await api.post(
+              '/admin/subscription/verify-autopay-mandate',
+              {
+                razorpay_subscription_id: response.razorpay_subscription_id || subscriptionId,
+                subscriptionId,
+                razorpay_order_id: response.razorpay_order_id || orderId,
+                orderId,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                method: 'UPI (Google Pay / PhonePe)',
+              },
+              { timeout: 60000 }
+            );
+
+            if (verifyRes.data?.pending || verifyRes.data?.status === 'PENDING') {
+              setVerifyingMessage('Bank confirmation pending, confirming status...');
+              const polled = await pollCheckPending(
+                {
+                  orderId: response.razorpay_order_id || orderId || '',
+                  subscriptionId: response.razorpay_subscription_id || subscriptionId || '',
+                  paymentId: response.razorpay_payment_id || '',
+                },
+                3
+              );
+              if (polled.status === 'SUCCESS') {
+                const okMsg = polled.message || 'Google Pay / UPI AutoPay mandate authorized successfully!';
+                toastSuccess(okMsg);
+                showStatusAlert('success', okMsg);
+              } else if (polled.status === 'FAILED') {
+                const errMsg = polled.message || 'UPI AutoPay authorization failed.';
+                toastError(errMsg);
+                showStatusAlert('error', errMsg);
+              } else {
+                showStatusAlert('pending', verifyRes.data.message || 'UPI AutoPay authorization bank se pending hai.');
+              }
+              await fetchSubscription();
+              return;
+            }
 
             if (verifyRes.data?.success) {
               const okMsg = verifyRes.data.message || 'Google Pay / UPI AutoPay mandate authorized successfully!';
@@ -243,15 +493,40 @@ export default function SubscriptionPlans() {
                 isEnabled: true,
                 status: 'ACTIVE',
               }));
-              fetchSubscription();
+              await fetchSubscription();
             } else {
               throw new Error(verifyRes.data?.error || 'Mandate verification failed');
             }
           } catch (verifyErr) {
+            try {
+              const recovery = await api.post(
+                '/admin/subscription/check-pending',
+                {
+                  orderId: response.razorpay_order_id || orderId || '',
+                  subscriptionId: response.razorpay_subscription_id || subscriptionId || '',
+                  paymentId: response.razorpay_payment_id || '',
+                },
+                { timeout: 45000 }
+              );
+              if (recovery.data?.status === 'SUCCESS') {
+                const okMsg = recovery.data.message || 'UPI AutoPay mandate authorized successfully!';
+                toastSuccess(okMsg);
+                showStatusAlert('success', okMsg);
+                await fetchSubscription();
+                return;
+              }
+              if (recovery.data?.status === 'PENDING') {
+                showStatusAlert('pending', recovery.data.message || 'UPI AutoPay confirmation pending.');
+                await fetchSubscription();
+                return;
+              }
+            } catch {}
             const msg = verifyErr.response?.data?.error || verifyErr.message || 'Failed to verify UPI AutoPay mandate';
             toastError(msg);
             showStatusAlert('error', msg);
+            await fetchSubscription();
           } finally {
+            setVerifyingMessage('');
             setTogglingAutoPay(false);
           }
         },
@@ -271,16 +546,44 @@ export default function SubscriptionPlans() {
           resp.error?.description || 'UPI AutoPay authorization was cancelled or failed.',
           confirmedAmount
         );
-        toastError(msg);
-        showStatusAlert('error', msg);
-        setTogglingAutoPay(false);
+        const failPayId = resp.error?.metadata?.payment_id || '';
+        lastCheckoutFailureRef.current = {
+          message: msg,
+          paymentId: failPayId,
+          orderId: resp.error?.metadata?.order_id || orderId || '',
+          description: resp.error?.description || msg,
+        };
+        if (failPayId) {
+          api
+            .post('/admin/subscription/record-failed-attempt', {
+              type: 'AUTOPAY_VERIFICATION',
+              planId: plan?.id || autoPayInfo.planId || null,
+              planName: plan?.name || autoPayInfo.targetPlanName || '',
+              amount: 1,
+              razorpay_payment_id: failPayId,
+              razorpay_order_id: resp.error?.metadata?.order_id || orderId || '',
+              razorpay_subscription_id: subscriptionId || '',
+              reason: msg,
+            })
+            .catch(() => {});
+        }
       });
 
       rzpInstance.open();
     } catch (err) {
+      if (err.response?.data?.code === 'AUTOPAY_ALREADY_RECOVERED') {
+        const okMsg = err.response.data.error || 'AutoPay retry succeeded and subscription is active!';
+        toastSuccess(okMsg);
+        showStatusAlert('success', okMsg);
+        fetchSubscription();
+        setVerifyingMessage('');
+        setTogglingAutoPay(false);
+        return;
+      }
       const msg = err.response?.data?.error || err.message || 'Unable to start AutoPay setup';
       toastError(msg);
       showStatusAlert('error', msg);
+      setVerifyingMessage('');
       setTogglingAutoPay(false);
     }
   };
@@ -368,6 +671,7 @@ export default function SubscriptionPlans() {
     // 2. PAID PLAN ACTIVATION VIA RAZORPAY (UPI, Cards, NetBanking, QR)
     setActivatingId(plan.id || plan._id);
     setStatusAlert(null);
+    lastCheckoutFailureRef.current = null;
     try {
       // Step A: Create Razorpay Order on server
       const orderRes = await api.post('/admin/subscription/create-order', {
@@ -384,6 +688,8 @@ export default function SubscriptionPlans() {
       if (!window.Razorpay) {
         throw new Error('Razorpay SDK failed to load. Please check your internet connection and refresh.');
       }
+
+      let handlerInvoked = false;
 
       // Step B: Configure Razorpay Checkout options
       const options = {
@@ -408,20 +714,90 @@ export default function SubscriptionPlans() {
           color: '#10b981', // Emerald green
         },
         modal: {
-          ondismiss: () => {
-            setActivatingId(null);
+          ondismiss: async () => {
+            if (handlerInvoked) return;
+            const lastFail = lastCheckoutFailureRef.current;
+            if (!lastFail) {
+              await new Promise((r) => setTimeout(r, 1200));
+              if (handlerInvoked) return;
+            }
+            try {
+              setVerifyingMessage('Checking Razorpay payment status...');
+              const checkRes = await api.post(
+                '/admin/subscription/check-pending',
+                {
+                  orderId,
+                  failedPaymentId: lastFail?.paymentId || '',
+                  failureReason: lastFail?.description || '',
+                  dismissed: true,
+                },
+                { timeout: 45000 }
+              );
+              if (checkRes.data?.status === 'SUCCESS') {
+                const okMsg = checkRes.data.message || 'Payment confirmed! Plan activated.';
+                toastSuccess(okMsg);
+                showStatusAlert('success', okMsg);
+              } else if (checkRes.data?.status === 'PENDING') {
+                showStatusAlert('pending', checkRes.data.message || 'Payment bank se confirm ho raha hai.');
+              } else if (checkRes.data?.status === 'FAILED' || lastFail?.message) {
+                const errMsg = checkRes.data?.message || lastFail?.message || 'Payment was unsuccessful or cancelled.';
+                toastError(errMsg);
+                showStatusAlert('error', errMsg);
+              }
+            } catch {
+              if (lastFail?.message) {
+                toastError(lastFail.message);
+                showStatusAlert('error', lastFail.message);
+              }
+            } finally {
+              lastCheckoutFailureRef.current = null;
+              setVerifyingMessage('');
+              setActivatingId(null);
+              fetchSubscription();
+            }
           },
         },
         handler: async (response) => {
+          handlerInvoked = true;
+          lastCheckoutFailureRef.current = null;
+          setVerifyingMessage('Payment received! Confirming and activating your plan...');
           // Step C: Verify Razorpay Signature on backend and activate plan
           try {
-            const verifyRes = await api.post('/admin/subscription/verify-payment', {
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              planId: plan.id || plan._id,
-              isAutoPayEnabled: autoPay,
-            });
+            const verifyRes = await api.post(
+              '/admin/subscription/verify-payment',
+              {
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                planId: plan.id || plan._id,
+                isAutoPayEnabled: autoPay,
+              },
+              { timeout: 60000 }
+            );
+
+            if (verifyRes.data?.pending || verifyRes.data?.status === 'PENDING') {
+              setVerifyingMessage('Bank confirmation pending, checking status...');
+              const polled = await pollCheckPending(
+                {
+                  orderId: response.razorpay_order_id || orderId,
+                  paymentId: response.razorpay_payment_id || '',
+                },
+                3
+              );
+              if (polled.status === 'SUCCESS') {
+                const okMsg = polled.message || 'Payment verified! Plan successfully activated.';
+                toastSuccess(okMsg);
+                showStatusAlert('success', okMsg);
+              } else if (polled.status === 'FAILED') {
+                const errMsg = polled.message || 'Payment failed at gateway.';
+                toastError(errMsg);
+                showStatusAlert('error', errMsg);
+              } else {
+                showStatusAlert('pending', verifyRes.data.message || 'Payment confirmation pending from bank.');
+              }
+              await fetchSubscription();
+              return;
+            }
 
             if (verifyRes.data?.success) {
               const okMsg = verifyRes.data.message || 'Payment verified! Plan successfully activated.';
@@ -432,10 +808,34 @@ export default function SubscriptionPlans() {
               throw new Error(verifyRes.data?.error || 'Payment signature verification failed.');
             }
           } catch (verifyErr) {
+            try {
+              const recovery = await api.post(
+                '/admin/subscription/check-pending',
+                {
+                  orderId: response.razorpay_order_id || orderId,
+                  paymentId: response.razorpay_payment_id || '',
+                },
+                { timeout: 45000 }
+              );
+              if (recovery.data?.status === 'SUCCESS') {
+                const okMsg = recovery.data.message || 'Payment verified! Plan successfully activated.';
+                toastSuccess(okMsg);
+                showStatusAlert('success', okMsg);
+                await fetchSubscription();
+                return;
+              }
+              if (recovery.data?.status === 'PENDING') {
+                showStatusAlert('pending', recovery.data.message || 'Payment confirmation pending from bank.');
+                await fetchSubscription();
+                return;
+              }
+            } catch {}
             const msg = verifyErr.response?.data?.error || verifyErr.message || 'Failed to verify payment with server';
             toastError(msg);
             showStatusAlert('error', msg);
+            await fetchSubscription();
           } finally {
+            setVerifyingMessage('');
             setActivatingId(null);
           }
         },
@@ -447,9 +847,26 @@ export default function SubscriptionPlans() {
           resp.error?.description || 'Payment was unsuccessful or cancelled.',
           plan.price
         );
-        toastError(msg);
-        showStatusAlert('error', msg);
-        setActivatingId(null);
+        const failPayId = resp.error?.metadata?.payment_id || '';
+        lastCheckoutFailureRef.current = {
+          message: msg,
+          paymentId: failPayId,
+          orderId: resp.error?.metadata?.order_id || orderId,
+          description: resp.error?.description || msg,
+        };
+        if (failPayId) {
+          api
+            .post('/admin/subscription/record-failed-attempt', {
+              type: 'PLAN_PURCHASE',
+              planId: plan.id || plan._id,
+              planName: plan.name,
+              amount: plan.price,
+              razorpay_payment_id: failPayId,
+              razorpay_order_id: resp.error?.metadata?.order_id || orderId,
+              reason: msg,
+            })
+            .catch(() => {});
+        }
       });
 
       rzpInstance.open();
@@ -457,6 +874,7 @@ export default function SubscriptionPlans() {
       const msg = err.response?.data?.error || err.message || 'Unable to initiate payment';
       toastError(msg);
       showStatusAlert('error', msg);
+      setVerifyingMessage('');
       setActivatingId(null);
     }
   };
@@ -465,6 +883,7 @@ export default function SubscriptionPlans() {
   const handleRechargePack = async (pack) => {
     setRechargingId(pack.id || pack._id);
     setStatusAlert(null);
+    lastCheckoutFailureRef.current = null;
     try {
       const orderRes = await api.post('/admin/subscription/recharge/create-order', {
         packId: pack.id || pack._id,
@@ -479,6 +898,8 @@ export default function SubscriptionPlans() {
       if (!window.Razorpay) {
         throw new Error('Razorpay payment gateway failed to load. Please refresh.');
       }
+
+      let handlerInvoked = false;
 
       const options = {
         key: keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
@@ -497,32 +918,126 @@ export default function SubscriptionPlans() {
           color: pack.type === 'SMS' ? '#6366f1' : '#10b981',
         },
         modal: {
-          ondismiss: () => {
-            setRechargingId(null);
+          ondismiss: async () => {
+            if (handlerInvoked) return;
+            const lastFail = lastCheckoutFailureRef.current;
+            if (!lastFail) {
+              await new Promise((r) => setTimeout(r, 1200));
+              if (handlerInvoked) return;
+            }
+            try {
+              setVerifyingMessage('Checking Razorpay recharge status...');
+              const checkRes = await api.post(
+                '/admin/subscription/check-pending',
+                {
+                  orderId,
+                  failedPaymentId: lastFail?.paymentId || '',
+                  failureReason: lastFail?.description || '',
+                  dismissed: true,
+                },
+                { timeout: 45000 }
+              );
+              if (checkRes.data?.status === 'SUCCESS') {
+                const okMsg = checkRes.data.message || `${pack.credits} ${pack.type} credits added!`;
+                toastSuccess(okMsg);
+                showStatusAlert('success', okMsg);
+              } else if (checkRes.data?.status === 'PENDING') {
+                showStatusAlert('pending', checkRes.data.message || 'Booster recharge bank se confirm ho raha hai.');
+              } else if (checkRes.data?.status === 'FAILED' || lastFail?.message) {
+                const errMsg = checkRes.data?.message || lastFail?.message || 'Recharge was cancelled or payment failed.';
+                toastError(errMsg);
+                showStatusAlert('error', errMsg);
+              }
+            } catch {
+              if (lastFail?.message) {
+                toastError(lastFail.message);
+                showStatusAlert('error', lastFail.message);
+              }
+            } finally {
+              lastCheckoutFailureRef.current = null;
+              setVerifyingMessage('');
+              setRechargingId(null);
+              fetchSubscription();
+            }
           },
         },
         handler: async (response) => {
+          handlerInvoked = true;
+          lastCheckoutFailureRef.current = null;
+          setVerifyingMessage('Payment received! Adding booster credits...');
           try {
-            const verifyRes = await api.post('/admin/subscription/recharge/verify-payment', {
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              packId: pack.id || pack._id,
-            });
+            const verifyRes = await api.post(
+              '/admin/subscription/recharge/verify-payment',
+              {
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                packId: pack.id || pack._id,
+              },
+              { timeout: 60000 }
+            );
+
+            if (verifyRes.data?.pending || verifyRes.data?.status === 'PENDING') {
+              setVerifyingMessage('Bank confirmation pending, checking status...');
+              const polled = await pollCheckPending(
+                {
+                  orderId: response.razorpay_order_id || orderId,
+                  paymentId: response.razorpay_payment_id || '',
+                },
+                3
+              );
+              if (polled.status === 'SUCCESS') {
+                const okMsg = polled.message || `${pack.credits} ${pack.type} credits added to your account!`;
+                toastSuccess(okMsg);
+                showStatusAlert('success', okMsg);
+              } else if (polled.status === 'FAILED') {
+                const errMsg = polled.message || 'Recharge payment failed.';
+                toastError(errMsg);
+                showStatusAlert('error', errMsg);
+              } else {
+                showStatusAlert('pending', verifyRes.data.message || 'Recharge confirmation pending from bank.');
+              }
+              await fetchSubscription();
+              return;
+            }
 
             if (verifyRes.data?.success) {
               const okMsg = verifyRes.data.message || `${pack.credits} ${pack.type} credits added to your account!`;
               toastSuccess(okMsg);
               showStatusAlert('success', okMsg);
-              fetchSubscription();
+              await fetchSubscription();
             } else {
               throw new Error(verifyRes.data?.error || 'Recharge verification failed');
             }
           } catch (verifyErr) {
+            try {
+              const recovery = await api.post(
+                '/admin/subscription/check-pending',
+                {
+                  orderId: response.razorpay_order_id || orderId,
+                  paymentId: response.razorpay_payment_id || '',
+                },
+                { timeout: 45000 }
+              );
+              if (recovery.data?.status === 'SUCCESS') {
+                const okMsg = recovery.data.message || `${pack.credits} ${pack.type} credits added!`;
+                toastSuccess(okMsg);
+                showStatusAlert('success', okMsg);
+                await fetchSubscription();
+                return;
+              }
+              if (recovery.data?.status === 'PENDING') {
+                showStatusAlert('pending', recovery.data.message || 'Recharge confirmation pending from bank.');
+                await fetchSubscription();
+                return;
+              }
+            } catch {}
             const msg = verifyErr.response?.data?.error || verifyErr.message || 'Failed to verify recharge payment';
             toastError(msg);
             showStatusAlert('error', msg);
+            await fetchSubscription();
           } finally {
+            setVerifyingMessage('');
             setRechargingId(null);
           }
         },
@@ -531,15 +1046,32 @@ export default function SubscriptionPlans() {
       const rzpInstance = new window.Razorpay(options);
       rzpInstance.on('payment.failed', function (resp) {
         const msg = resp.error?.description || 'Recharge was cancelled or payment failed.';
-        toastError(msg);
-        showStatusAlert('error', msg);
-        setRechargingId(null);
+        const failPayId = resp.error?.metadata?.payment_id || '';
+        lastCheckoutFailureRef.current = {
+          message: msg,
+          paymentId: failPayId,
+          orderId: resp.error?.metadata?.order_id || orderId,
+          description: msg,
+        };
+        if (failPayId) {
+          api
+            .post('/admin/subscription/record-failed-attempt', {
+              type: 'BOOSTER_RECHARGE',
+              planName: `${pack.title} (+${pack.credits} ${pack.type})`,
+              amount: pack.price,
+              razorpay_payment_id: failPayId,
+              razorpay_order_id: resp.error?.metadata?.order_id || orderId,
+              reason: msg,
+            })
+            .catch(() => {});
+        }
       });
       rzpInstance.open();
     } catch (err) {
       const msg = err.response?.data?.error || err.message || 'Unable to initiate booster recharge';
       toastError(msg);
       showStatusAlert('error', msg);
+      setVerifyingMessage('');
       setRechargingId(null);
     }
   };
@@ -603,6 +1135,123 @@ export default function SubscriptionPlans() {
     }
   };
 
+  const allPaymentHistory = useMemo(() => buildFallbackPaymentHistory(data), [data]);
+
+  const dateAndTypeFilteredHistory = useMemo(() => {
+    const todayKey = getISTDateKey(new Date());
+    const min7dKey = getISTDateKey(new Date(Date.now() - 6 * 86400000));
+    const min30dKey = getISTDateKey(new Date(Date.now() - 29 * 86400000));
+
+    return allPaymentHistory.filter((item) => {
+      if (historyTypeFilter !== 'ALL' && item.type !== historyTypeFilter) {
+        return false;
+      }
+      const dKey = item.dateKey || getISTDateKey(item.createdAt);
+      if (historyDateFilter === 'TODAY' && dKey !== todayKey) return false;
+      if (historyDateFilter === '7D' && dKey < min7dKey) return false;
+      if (historyDateFilter === '30D' && dKey < min30dKey) return false;
+      if (historyDateFilter === 'CUSTOM') {
+        if (historyFromDate && dKey < historyFromDate) return false;
+        if (historyToDate && dKey > historyToDate) return false;
+      }
+      return true;
+    });
+  }, [allPaymentHistory, historyTypeFilter, historyDateFilter, historyFromDate, historyToDate]);
+
+  const historyStatusCounts = useMemo(() => {
+    const counts = { ALL: dateAndTypeFilteredHistory.length, SUCCESS: 0, PENDING: 0, FAILED: 0 };
+    for (const item of dateAndTypeFilteredHistory) {
+      if (item.status === 'FAILED') counts.FAILED += 1;
+      else if (item.status === 'PENDING') counts.PENDING += 1;
+      else counts.SUCCESS += 1;
+    }
+    return counts;
+  }, [dateAndTypeFilteredHistory]);
+
+  const filteredPaymentHistory = useMemo(() => {
+    if (historyStatusFilter === 'ALL') return dateAndTypeFilteredHistory;
+    return dateAndTypeFilteredHistory.filter((item) => {
+      if (historyStatusFilter === 'SUCCESS') return item.status !== 'FAILED' && item.status !== 'PENDING';
+      return item.status === historyStatusFilter;
+    });
+  }, [dateAndTypeFilteredHistory, historyStatusFilter]);
+
+  const groupedHistoryByDate = useMemo(() => {
+    const groups = [];
+    const byDate = new Map();
+    for (const item of filteredPaymentHistory) {
+      const key = item.dateKey || getISTDateKey(item.createdAt);
+      if (!byDate.has(key)) {
+        const group = { dateKey: key, label: formatDateGroupLabel(key), items: [] };
+        byDate.set(key, group);
+        groups.push(group);
+      }
+      byDate.get(key).items.push(item);
+    }
+    return groups;
+  }, [filteredPaymentHistory]);
+
+  const handleSyncAllHistory = async () => {
+    setSyncingHistory(true);
+    try {
+      const r = await api.post('/admin/subscription/reconcile', {}, { timeout: 45000 });
+      toastSuccess(r.data?.message || 'Synced with Razorpay');
+      await fetchSubscription();
+    } catch (err) {
+      toastError(err.response?.data?.error || 'Sync failed');
+    } finally {
+      setSyncingHistory(false);
+    }
+  };
+
+  const handleCheckSinglePending = async (item) => {
+    setCheckingItemId(item.id);
+    try {
+      const res = await api.post(
+        '/admin/subscription/check-pending',
+        {
+          orderId: item.razorpayOrderId || '',
+          subscriptionId: item.razorpaySubscriptionId || '',
+          paymentId: item.razorpayPaymentId || '',
+        },
+        { timeout: 45000 }
+      );
+      if (res.data?.status === 'SUCCESS') {
+        toastSuccess(res.data.message || 'Payment confirmed!');
+        showStatusAlert('success', res.data.message || 'Payment confirmed!');
+      } else if (res.data?.status === 'FAILED') {
+        toastError(res.data.message || 'Payment failed');
+        showStatusAlert('error', res.data.message || 'Payment failed');
+      } else {
+        toastSuccess(res.data?.message || 'Still awaiting confirmation from bank.');
+      }
+      await fetchSubscription();
+    } catch (err) {
+      toastError(err.response?.data?.error || 'Status check failed');
+    } finally {
+      setCheckingItemId(null);
+    }
+  };
+
+  const handleDownloadReceiptPdf = async (item) => {
+    if (!item?.paymentRecordId) return;
+    try {
+      const pdfRes = await api.get(`/admin/subscription/invoice/${item.paymentRecordId}/pdf`, {
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([pdfRes.data], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `${item.invoiceNumber || `Receipt-${item.paymentRecordId}`}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch {
+      toastError('Failed to download receipt PDF');
+    }
+  };
+
   // Stacked days display e.g. "3+30 day left"
   const stackedDisplay = current?.stackedDisplay || (
     typeof daysRemaining === 'number'
@@ -619,17 +1268,28 @@ export default function SubscriptionPlans() {
       backTo="/profile"
     >
       <div className="w-full max-w-5xl mx-auto space-y-4 sm:space-y-6 pb-24 sm:pb-32">
+        {verifyingMessage && (
+          <div className="p-3.5 rounded-2xl border bg-indigo-50 border-indigo-200 text-indigo-900 text-xs font-bold flex items-center gap-2.5 shadow-xs">
+            <RefreshCw className="w-4 h-4 text-indigo-600 animate-spin shrink-0" />
+            <span>{verifyingMessage}</span>
+          </div>
+        )}
+
         {statusAlert && (
           <div
             className={`p-3.5 rounded-2xl border text-xs font-bold flex items-start justify-between gap-3 ${
               statusAlert.type === 'success'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                : 'bg-rose-50 border-rose-200 text-rose-800'
+                : statusAlert.type === 'pending'
+                  ? 'bg-amber-50 border-amber-200 text-amber-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-800'
             }`}
           >
             <div className="flex items-start gap-2.5">
               {statusAlert.type === 'success' ? (
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              ) : statusAlert.type === 'pending' ? (
+                <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               ) : (
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
               )}
@@ -895,6 +1555,45 @@ export default function SubscriptionPlans() {
                                     <p className="text-[11px] text-emerald-800 mt-0.5 leading-relaxed font-medium">
                                       Aap free trial ke dauran kabhi bhi kisi bhi Paid Plan ko buy kar sakte hain. Aapke bache hue {daysRemaining} trial din naye plan me pure ke pure add ho jayenge (Koi din waste nahi hoga)!
                                     </p>
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Expired / AutoPay Deduction Missed Alert Banner */}
+                              {(isExpired || isGracePeriod) && !isTrial && (
+                                <div className="p-4 bg-rose-50 border border-rose-300 text-rose-950 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                                  <div className="flex items-start gap-3">
+                                    <div className="w-9 h-9 rounded-2xl bg-rose-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                                      <AlertCircle className="w-4 h-4" />
+                                    </div>
+                                    <div>
+                                      <h4 className="text-xs font-black text-rose-950">
+                                        {isGracePeriod ? 'Grace Period (Read-Only) — Subscription Expired' : 'Plan Expired — AutoPay Payment Deduct Nahi Hua'}
+                                      </h4>
+                                      <p className="text-[11px] text-rose-900 mt-0.5 leading-relaxed">
+                                        {autoPayInfo.status === 'PAYMENT_FAILED'
+                                          ? `AutoPay charge fail ho gaya tha isliye plan expire ho gaya. Agar paise cut chuke hain toh Sync Status dabayein, ya ₹${Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? current?.price ?? 0).toLocaleString('en-IN')} turant pay karke activate karein.`
+                                          : 'Current plan validity khatam ho chuki hai aur naya AutoPay payment receive nahi hua. Agar Razorpay se payment cut gaya hai toh Sync Status dabayein, warna neeche se plan renew karein.'}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                      type="button"
+                                      disabled={syncingHistory}
+                                      onClick={handleSyncAllHistory}
+                                      className="px-3 py-2 bg-white hover:bg-rose-100 text-rose-800 border border-rose-300 text-[11px] font-black rounded-xl cursor-pointer disabled:opacity-60"
+                                    >
+                                      {syncingHistory ? 'Syncing...' : 'Sync Status'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(activatingId)}
+                                      onClick={handleCompleteFailedPayment}
+                                      className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-black rounded-xl cursor-pointer disabled:opacity-60"
+                                    >
+                                      {activatingId ? 'Opening...' : 'Renew Plan'}
+                                    </button>
                                   </div>
                                 </div>
                               )}
@@ -1549,150 +2248,324 @@ export default function SubscriptionPlans() {
                                 )}
                               </div>
 
-                              {/* 2.8. RECHARGE HISTORY */}
-                              {rechargeHistory.length > 0 && (
-                                <div className="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-xs space-y-2.5">
-                                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 pb-1 border-b border-slate-100">
-                                    Booster Pack Recharge History
-                                  </h3>
-                                  <div className="space-y-2 divide-y divide-slate-100">
-                                    {rechargeHistory.map((r) => (
-                                      <div key={r.id} className="pt-2 flex items-center justify-between text-xs">
-                                        <div>
-                                          <span className="font-bold text-slate-800 block">{r.packTitle}</span>
-                                          <span className="text-[10px] text-slate-400">
-                                            {new Date(r.createdAt).toLocaleString('en-IN')}
-                                          </span>
-                                        </div>
-                                        <div className="text-right">
-                                          <span className="font-black text-slate-900 block">₹{r.amountPaid}</span>
-                                          <span className="text-[10px] text-emerald-700 font-bold">
-                                            +{r.creditsAdded} {r.type}
-                                          </span>
-                                        </div>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-
-                              {/* 3. SUBSCRIPTION & RECEIPT HISTORY */}
-                              {history.length > 0 && (
-                                <div className="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-xs space-y-3">
-                                  <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-100">
-                                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
-                                      License & Payment History
-                                    </h3>
+                              {/* 3. DATE-WISE PAYMENT & SUBSCRIPTION HISTORY WITH STATUS & DATE FILTERS */}
+                              {allPaymentHistory.length > 0 && (
+                                <div id="payment-history" className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-4">
+                                  {/* Header + Sync Status */}
+                                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                                    <div>
+                                      <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900">
+                                        Payment &amp; Subscription History
+                                      </h3>
+                                      <p className="text-[11px] text-slate-500 mt-0.5">
+                                        Date-wise transactions — Success, Pending &amp; Failed filter ke saath
+                                      </p>
+                                    </div>
                                     <button
                                       type="button"
-                                      onClick={async () => {
-                                        try {
-                                          const r = await api.post('/admin/subscription/reconcile');
-                                          toastSuccess(r.data?.message || 'Synced with Razorpay');
-                                          fetchSubscription();
-                                        } catch (err) {
-                                          toastError(err.response?.data?.error || 'Sync failed');
-                                        }
-                                      }}
-                                      className="text-[10px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-lg border border-indigo-200 inline-flex items-center gap-1 cursor-pointer"
+                                      disabled={syncingHistory}
+                                      onClick={handleSyncAllHistory}
+                                      className="text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-xl border border-indigo-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                                     >
-                                      <RefreshCw className="w-3 h-3" />
-                                      <span>Sync Status</span>
+                                      <RefreshCw className={`w-3.5 h-3.5 ${syncingHistory ? 'animate-spin' : ''}`} />
+                                      <span>{syncingHistory ? 'Syncing...' : 'Sync Status'}</span>
                                     </button>
                                   </div>
-                                  <div className="space-y-2 divide-y divide-slate-100">
-                                    {paymentRecords
-                                      .filter((pr) => pr.status === 'FAILED')
-                                      .map((fp) => (
-                                        <div key={`fail_${fp.id}`} className="pt-2 flex items-center justify-between gap-2 text-xs">
-                                          <div className="min-w-0">
-                                            <span className="font-bold text-rose-800 block">
-                                              {fp.planName || 'AutoPay Renewal'} (Debit Failed)
-                                            </span>
-                                            <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                                              <span className="text-[10px] text-slate-500">
-                                                {new Date(fp.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                                              </span>
-                                              {fp.notes && (
-                                                <span className="text-[10px] text-rose-700 truncate max-w-xs">{fp.notes}</span>
-                                              )}
-                                            </div>
-                                          </div>
-                                          <div className="text-right shrink-0">
-                                            <span className="font-black text-rose-700 block">₹{fp.amount}</span>
-                                            <span className="text-[10px] text-rose-700 uppercase font-bold">
-                                              FAILED • {fp.paymentMethod || 'UPI'}
-                                            </span>
-                                          </div>
-                                        </div>
-                                      ))}
-                                    {history.map((h) => {
-                                      const matchedPay = paymentRecords.find(
-                                        (pr) =>
-                                          pr.status === 'SUCCESS' &&
-                                          ((pr.subscriptionId && String(pr.subscriptionId) === String(h.id)) ||
-                                            (h.transactionRef && pr.razorpayPaymentId === h.transactionRef))
-                                      );
+
+                                  {/* Status Filter Pills (All | Success | Pending | Failed) */}
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {[
+                                      { key: 'ALL', label: 'All', count: historyStatusCounts.ALL, activeCls: 'bg-slate-900 text-white border-slate-900' },
+                                      { key: 'SUCCESS', label: 'Success', count: historyStatusCounts.SUCCESS, activeCls: 'bg-emerald-600 text-white border-emerald-600' },
+                                      { key: 'PENDING', label: 'Pending', count: historyStatusCounts.PENDING, activeCls: 'bg-amber-500 text-white border-amber-500' },
+                                      { key: 'FAILED', label: 'Failed', count: historyStatusCounts.FAILED, activeCls: 'bg-rose-600 text-white border-rose-600' },
+                                    ].map((tab) => {
+                                      const isActive = historyStatusFilter === tab.key;
                                       return (
-                                        <div key={h.id} className="pt-2 flex items-center justify-between gap-2 text-xs">
-                                          <div className="min-w-0">
-                                            <span className="font-bold text-slate-800 block">{h.planName}</span>
-                                            <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                                              <span className="text-[10px] text-slate-400">
-                                                {new Date(h.startDate).toLocaleDateString('en-IN')} -{' '}
-                                                {new Date(h.endDate).toLocaleDateString('en-IN')}
-                                              </span>
-                                              {h.transactionRef && (
-                                                <span className="text-[9px] font-mono text-emerald-700 bg-emerald-50 px-1 rounded">
-                                                  Ref: {h.transactionRef}
-                                                </span>
-                                              )}
-                                              {(matchedPay?.invoiceNumber || h.gstInvoiceNumber) && (
-                                                <span className="text-[9px] font-mono text-indigo-700 bg-indigo-50 px-1 rounded">
-                                                  Receipt: {matchedPay?.invoiceNumber || h.gstInvoiceNumber}
-                                                </span>
-                                              )}
-                                            </div>
-                                          </div>
-                                          <div className="flex items-center gap-2 shrink-0">
-                                            {matchedPay?.id && Number(h.amountPaid) > 0 && (
-                                              <button
-                                                type="button"
-                                                onClick={async () => {
-                                                  try {
-                                                    const pdfRes = await api.get(`/admin/subscription/invoice/${matchedPay.id}/pdf`, { responseType: 'blob' });
-                                                    const url = window.URL.createObjectURL(new Blob([pdfRes.data], { type: 'application/pdf' }));
-                                                    const link = document.createElement('a');
-                                                    link.href = url;
-                                                    link.setAttribute('download', `${matchedPay.invoiceNumber || `Receipt-${matchedPay.id}`}.pdf`);
-                                                    document.body.appendChild(link);
-                                                    link.click();
-                                                    link.remove();
-                                                    window.URL.revokeObjectURL(url);
-                                                  } catch (err) {
-                                                    toastError('Failed to download receipt PDF');
-                                                  }
-                                                }}
-                                                className="px-2 py-1 text-[10px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg inline-flex items-center gap-1 cursor-pointer"
-                                                title="Download Payment Receipt PDF"
-                                              >
-                                                <Download className="w-3 h-3 text-emerald-600" />
-                                                <span>Receipt PDF</span>
-                                              </button>
-                                            )}
-                                            <div className="text-right">
-                                              <span className="font-black text-slate-900 block">
-                                                {h.amountPaid === 0 ? 'Free' : `₹${h.amountPaid}`}
-                                              </span>
-                                              <span className="text-[10px] text-emerald-700 uppercase font-bold">
-                                                {h.status} • {h.paymentMethod}
-                                              </span>
-                                            </div>
-                                          </div>
-                                        </div>
+                                        <button
+                                          key={tab.key}
+                                          type="button"
+                                          onClick={() => setHistoryStatusFilter(tab.key)}
+                                          className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                                            isActive
+                                              ? `${tab.activeCls} shadow-xs`
+                                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                                          }`}
+                                        >
+                                          <span>{tab.label}</span>
+                                          <span
+                                            className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono ${
+                                              isActive ? 'bg-white/20 text-white' : 'bg-white text-slate-700 border border-slate-200'
+                                            }`}
+                                          >
+                                            {tab.count}
+                                          </span>
+                                        </button>
                                       );
                                     })}
                                   </div>
+
+                                  {/* Date Filter & Purpose Filter Row */}
+                                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-50/80 p-2.5 rounded-2xl border border-slate-200/70">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-slate-500 mr-1">
+                                        <Calendar className="w-3 h-3 text-indigo-500" />
+                                        <span>Date:</span>
+                                      </span>
+                                      {[
+                                        { key: 'ALL', label: 'All Dates' },
+                                        { key: 'TODAY', label: 'Today' },
+                                        { key: '7D', label: '7 Days' },
+                                        { key: '30D', label: '30 Days' },
+                                        { key: 'CUSTOM', label: 'Custom' },
+                                      ].map((d) => (
+                                        <button
+                                          key={d.key}
+                                          type="button"
+                                          onClick={() => setHistoryDateFilter(d.key)}
+                                          className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                                            historyDateFilter === d.key
+                                              ? 'bg-indigo-600 text-white shadow-2xs'
+                                              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                                          }`}
+                                        >
+                                          {d.label}
+                                        </button>
+                                      ))}
+                                    </div>
+
+                                    <div className="flex items-center gap-2">
+                                      <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                      <select
+                                        value={historyTypeFilter}
+                                        onChange={(e) => setHistoryTypeFilter(e.target.value)}
+                                        className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-700 focus:outline-none focus:border-indigo-500"
+                                      >
+                                        <option value="ALL">All Types</option>
+                                        <option value="PLAN_PURCHASE">Plan Purchase</option>
+                                        <option value="AUTOPAY_VERIFICATION">AutoPay ₹1 Verify</option>
+                                        <option value="AUTOPAY_RENEWAL">AutoPay Renewal</option>
+                                        <option value="BOOSTER_RECHARGE">Booster Pack</option>
+                                        <option value="FREE_TRIAL">Free / Trial</option>
+                                      </select>
+                                    </div>
+                                  </div>
+
+                                  {historyDateFilter === 'CUSTOM' && (
+                                    <div className="flex flex-wrap items-center gap-2 bg-indigo-50/60 p-2.5 rounded-2xl border border-indigo-200/70 text-[11px]">
+                                      <label className="flex items-center gap-1.5 font-bold text-slate-700">
+                                        <span>From:</span>
+                                        <input
+                                          type="date"
+                                          value={historyFromDate}
+                                          onChange={(e) => setHistoryFromDate(e.target.value)}
+                                          className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-semibold"
+                                        />
+                                      </label>
+                                      <label className="flex items-center gap-1.5 font-bold text-slate-700">
+                                        <span>To:</span>
+                                        <input
+                                          type="date"
+                                          value={historyToDate}
+                                          onChange={(e) => setHistoryToDate(e.target.value)}
+                                          className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-semibold"
+                                        />
+                                      </label>
+                                      {(historyFromDate || historyToDate) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setHistoryFromDate('');
+                                            setHistoryToDate('');
+                                          }}
+                                          className="px-2 py-1 rounded-lg bg-white text-slate-600 border border-slate-200 text-[10px] font-bold hover:bg-slate-100 cursor-pointer"
+                                        >
+                                          Clear
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {/* Date-Wise Grouped List */}
+                                  {groupedHistoryByDate.length === 0 ? (
+                                    <div className="py-10 text-center bg-slate-50/70 rounded-2xl border border-dashed border-slate-200 space-y-2">
+                                      <p className="text-xs font-bold text-slate-500">
+                                        Is filter ke liye koi {historyStatusFilter !== 'ALL' ? historyStatusFilter.toLowerCase() : ''} payment history nahi mili.
+                                      </p>
+                                      {(historyStatusFilter !== 'ALL' || historyDateFilter !== 'ALL' || historyTypeFilter !== 'ALL') && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setHistoryStatusFilter('ALL');
+                                            setHistoryDateFilter('ALL');
+                                            setHistoryTypeFilter('ALL');
+                                            setHistoryFromDate('');
+                                            setHistoryToDate('');
+                                          }}
+                                          className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-[11px] font-bold text-indigo-600 hover:bg-indigo-50 cursor-pointer"
+                                        >
+                                          Reset Filters
+                                        </button>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <div className="space-y-4">
+                                      {groupedHistoryByDate.map((group) => (
+                                        <div key={group.dateKey} className="space-y-2">
+                                          <div className="flex items-center justify-between px-2 py-1 bg-slate-100/90 rounded-xl">
+                                            <span className="text-[11px] font-black text-slate-700 flex items-center gap-1.5">
+                                              <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+                                              <span>{group.label}</span>
+                                            </span>
+                                            <span className="text-[10px] font-bold text-slate-500">
+                                              {group.items.length} {group.items.length === 1 ? 'record' : 'records'}
+                                            </span>
+                                          </div>
+
+                                          <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-2xl overflow-hidden bg-white">
+                                            {group.items.map((item) => {
+                                              const typeMeta = HISTORY_TYPE_META[item.type] || HISTORY_TYPE_META.PLAN_PURCHASE;
+                                              const isFailed = item.status === 'FAILED';
+                                              const isPending = item.status === 'PENDING';
+                                              const timeLabel = new Date(item.createdAt).toLocaleTimeString('en-IN', {
+                                                timeZone: 'Asia/Kolkata',
+                                                hour: '2-digit',
+                                                minute: '2-digit',
+                                                hour12: true,
+                                              });
+                                              const isCheckingThis = checkingItemId === item.id;
+
+                                              return (
+                                                <div
+                                                  key={item.id}
+                                                  className={`p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                                                    isFailed
+                                                      ? 'bg-rose-50/35'
+                                                      : isPending
+                                                        ? 'bg-amber-50/35'
+                                                        : 'hover:bg-slate-50/60'
+                                                  }`}
+                                                >
+                                                  <div className="min-w-0 space-y-1">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                      <span className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${typeMeta.cls}`}>
+                                                        {typeMeta.label}
+                                                      </span>
+                                                      <span
+                                                        className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${
+                                                          isFailed
+                                                            ? 'bg-rose-100 text-rose-800 border-rose-200'
+                                                            : isPending
+                                                              ? 'bg-amber-100 text-amber-800 border-amber-200'
+                                                              : 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                                        }`}
+                                                      >
+                                                        {isFailed ? (
+                                                          <XCircle className="w-2.5 h-2.5" />
+                                                        ) : isPending ? (
+                                                          <Clock className="w-2.5 h-2.5" />
+                                                        ) : (
+                                                          <CheckCircle2 className="w-2.5 h-2.5" />
+                                                        )}
+                                                        <span>{item.status}</span>
+                                                      </span>
+                                                      <span className="text-[10px] font-semibold text-slate-400">
+                                                        {timeLabel}
+                                                      </span>
+                                                    </div>
+
+                                                    <div className="font-bold text-xs text-slate-900">
+                                                      {item.title}
+                                                      {item.cycleLabel && (
+                                                        <span className="text-[10px] font-semibold text-slate-500 ml-1.5">
+                                                          ({item.cycleLabel})
+                                                        </span>
+                                                      )}
+                                                    </div>
+
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                      {item.startDate && item.endDate && (
+                                                        <span className="text-[10px] text-slate-500">
+                                                          Validity: {new Date(item.startDate).toLocaleDateString('en-IN')} -{' '}
+                                                          {new Date(item.endDate).toLocaleDateString('en-IN')}
+                                                        </span>
+                                                      )}
+                                                      {item.razorpayPaymentId && (
+                                                        <span className="text-[9px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-1.5 py-0.2 rounded">
+                                                          Ref: {item.razorpayPaymentId}
+                                                        </span>
+                                                      )}
+                                                      {item.razorpaySubscriptionId && (
+                                                        <span className="text-[9px] font-mono text-indigo-700 bg-indigo-50 border border-indigo-200/70 px-1.5 py-0.2 rounded">
+                                                          Sub: {item.razorpaySubscriptionId}
+                                                        </span>
+                                                      )}
+                                                      {item.invoiceNumber && (
+                                                        <span className="text-[9px] font-mono text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.2 rounded">
+                                                          Receipt: {item.invoiceNumber}
+                                                        </span>
+                                                      )}
+                                                    </div>
+
+                                                    {item.description && (isFailed || isPending) && (
+                                                      <p className={`text-[10px] leading-snug ${isFailed ? 'text-rose-700' : 'text-amber-800'}`}>
+                                                        {item.description}
+                                                      </p>
+                                                    )}
+                                                  </div>
+
+                                                  <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                                                    {item.canDownloadReceipt && item.paymentRecordId && (
+                                                      <button
+                                                        type="button"
+                                                        onClick={() => handleDownloadReceiptPdf(item)}
+                                                        className="px-2.5 py-1.5 text-[10px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                                                        title="Download Payment Receipt PDF"
+                                                      >
+                                                        <Download className="w-3 h-3 text-emerald-600" />
+                                                        <span>Receipt PDF</span>
+                                                      </button>
+                                                    )}
+
+                                                    {isPending && (item.razorpayOrderId || item.razorpaySubscriptionId || item.razorpayPaymentId) && (
+                                                      <button
+                                                        type="button"
+                                                        disabled={isCheckingThis}
+                                                        onClick={() => handleCheckSinglePending(item)}
+                                                        className="px-2.5 py-1.5 text-[10px] font-bold text-amber-800 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                                                      >
+                                                        <RefreshCw className={`w-3 h-3 ${isCheckingThis ? 'animate-spin' : ''}`} />
+                                                        <span>{isCheckingThis ? 'Checking...' : 'Check Status'}</span>
+                                                      </button>
+                                                    )}
+
+                                                    <div className="text-right">
+                                                      <span
+                                                        className={`font-black text-sm block ${
+                                                          isFailed ? 'text-rose-700' : isPending ? 'text-amber-700' : 'text-slate-900'
+                                                        }`}
+                                                      >
+                                                        {item.amount === 0 ? 'Free' : `₹${item.amount.toLocaleString('en-IN')}`}
+                                                      </span>
+                                                      <span
+                                                        className={`text-[10px] uppercase font-bold ${
+                                                          isFailed ? 'text-rose-700' : isPending ? 'text-amber-700' : 'text-emerald-700'
+                                                        }`}
+                                                      >
+                                                        {item.source === 'SUBSCRIPTION' && item.cycleStatus
+                                                          ? `${item.cycleStatus} • ${item.paymentMethod}`
+                                                          : item.paymentMethod}
+                                                      </span>
+                                                    </div>
+                                                  </div>
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
                                 </div>
                               )}
                             </>

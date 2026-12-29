@@ -87,7 +87,8 @@ export default function AppLayout({
               );
               storedUser.tenant.autoPayStatus =
                 res.data?.data?.autoPay?.status || liveSub.autoPayStatus || (storedUser.tenant.isAutoPayEnabled ? 'ACTIVE' : 'INACTIVE');
-              storedUser.tenant.status = liveSub.status === 'EXPIRED' ? 'EXPIRED' : 'ACTIVE';
+              storedUser.tenant.graceEndDate = res.data?.data?.graceEndDate || liveSub.graceEndDate || null;
+              storedUser.tenant.status = liveSub.status === 'EXPIRED' ? 'EXPIRED' : liveSub.status === 'GRACE' ? 'GRACE' : 'ACTIVE';
               localStorage.setItem('client_admin_user', JSON.stringify(storedUser));
             }
           } catch {}
@@ -134,14 +135,6 @@ export default function AppLayout({
     const isExpired = accessInfo.isExpired;
     const apStatus = sub?.autoPayStatus || user?.tenant?.autoPayStatus;
 
-    if (apStatus === 'PAYMENT_FAILED') {
-      return {
-        text: 'AutoPay Retry',
-        className: 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100',
-        dot: 'bg-amber-500',
-      };
-    }
-
     if (accessInfo.isGracePeriod) {
       return {
         text: 'Grace Mode',
@@ -155,6 +148,14 @@ export default function AppLayout({
         text: 'Expire',
         className: 'bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100',
         dot: 'bg-rose-500',
+      };
+    }
+
+    if (apStatus === 'PAYMENT_FAILED') {
+      return {
+        text: 'AutoPay Retry',
+        className: 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100',
+        dot: 'bg-amber-500',
       };
     }
 
