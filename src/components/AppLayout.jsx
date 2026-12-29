@@ -315,6 +315,33 @@ export default function AppLayout({
           </div>
         </header>
 
+        {/* T-1 Day (24 Hrs) Urgent Renewal Top Warning Banner */}
+        {!isSubscriptionExpired &&
+          !subAccessInfo.isAutoPayProtected &&
+          typeof subAccessInfo.daysRemaining === 'number' &&
+          subAccessInfo.daysRemaining <= 1 &&
+          liveSub?.planType !== 'LIFETIME' &&
+          liveSub?.durationType !== 'LIFETIME' && (
+            <div className="bg-gradient-to-r from-amber-500 to-orange-500 text-white px-3.5 py-2 shadow-sm z-30">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-white" />
+                  <span className="font-bold text-[11px] truncate">
+                    Urgent: Plan 24 ghante / aaj expire hone wala hai — billing band na ho iske liye abhi Renew ya AutoPay ON karein
+                  </span>
+                </div>
+                {!isStaff && (
+                  <Link
+                    to="/subscription"
+                    className="px-2.5 py-1 bg-white hover:bg-amber-50 text-amber-800 font-black rounded-lg text-[10px] whitespace-nowrap shadow-sm shrink-0"
+                  >
+                    Renew / AutoPay
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
+
         {/* Grace Period (Read-Only) or Post-Grace Expired Subscription Alert Banner */}
         {isSubscriptionExpired && (
           <div className={`${isGracePeriod ? 'bg-gradient-to-r from-amber-600 to-orange-600' : 'bg-gradient-to-r from-amber-600 via-rose-600 to-rose-700'} text-white px-3.5 py-2 shadow-md z-30`}>

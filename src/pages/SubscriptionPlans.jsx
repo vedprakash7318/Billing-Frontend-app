@@ -1877,6 +1877,17 @@ export default function SubscriptionPlans() {
                                       </p>
                                     )}
 
+                                    <p className={`text-[11px] rounded-xl p-2.5 leading-relaxed border ${
+                                      Number(autoPayInfo.targetAmount ?? autoPayInfo.amount ?? 0) > 15000
+                                        ? 'text-amber-900 bg-amber-50 border-amber-200'
+                                        : 'text-slate-600 bg-white border-slate-200'
+                                    }`}>
+                                      <strong>UPI AutoPay RBI Rule:</strong> ₹15,000 tak ke plans bina PIN ke auto-debit ho jate hain.{' '}
+                                      {Number(autoPayInfo.targetAmount ?? autoPayInfo.amount ?? 0) > 15000
+                                        ? 'Yeh plan ₹15,000 se upar hai, isliye auto-debit ke waqt UPI app me PIN confirm karna pad sakta hai.'
+                                        : 'Agar yearly plan ₹15,000 se upar ho toh debit ke waqt UPI app me PIN dalna pad sakta hai.'}
+                                    </p>
+
                                     {current?.durationType === 'MINUTES' && (autoPayInfo.status === 'ACTIVE' || autoPayInfo.canSetup) && (
                                       <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 leading-relaxed">
                                         ⚠️ <strong>Razorpay / NPCI UPI AutoPay Rule:</strong> Live UPI AutoPay minimum cycle <strong>7 Days (Weekly)</strong> hota hai aur har debit se 24 ghante pehle Pre-Debit Notification (PDN) jaata hai. 5-min test plan par sirf ₹1 mandate verify hota hai — 5 min me auto-debit nahi hota; plan 5 min baad expire hone par Renew Now karein.
