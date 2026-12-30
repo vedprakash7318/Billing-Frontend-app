@@ -4,20 +4,26 @@
  */
 export function hasAutoPayProtection(sub, tenant = null) {
   if (!sub) return false;
-  if (sub?.status === 'HALTED' || sub?.status === 'GRACE' || sub?.status === 'EXPIRED') return false;
-  if (tenant?.status === 'EXPIRED' || tenant?.status === 'GRACE') return false;
-  const endDate = sub?.endDate ? new Date(sub.endDate) : null;
-  if (endDate && endDate <= new Date()) return false;
-  if (typeof sub?.isAutoPayProtected === 'boolean') return sub.isAutoPayProtected;
+  if (sub?.status === 'HALTED' || sub?.status === 'GRACE' || sub?.status === 'CANCELLED_AT_CYCLE_END' || sub?.status === 'CANCELLED') {
+    return false;
+  }
   const apStatus = tenant?.autoPayStatus || sub?.autoPayStatus;
   if (apStatus === 'CANCELLED' || apStatus === 'REVOKED' || apStatus === 'PAYMENT_FAILED' || apStatus === 'PAUSED') {
     return false;
   }
-  return Boolean(
-    tenant?.isAutoPayEnabled ||
-      sub?.isAutoPayEnabled ||
-      apStatus === 'ACTIVE'
-  );
+  if (typeof sub?.isAutoPayProtected === 'boolean') return sub.isAutoPayProtected;
+  const apEnabled = Boolean(tenant?.isAutoPayEnabled || sub?.isAutoPayEnabled || apStatus === 'ACTIVE');
+  if (!apEnabled) return false;
+  if (sub?.status === 'EXPIRED' || tenant?.status === 'EXPIRED' || tenant?.status === 'GRACE') return false;
+  const endDate = sub?.endDate ? new Date(sub.endDate) : null;
+  if (!endDate) return true;
+  const nowMs = Date.now();
+  if (nowMs <= endDate.getTime()) return true;
+  if (sub?.durationType === 'MINUTES' || sub?.plan?.durationType === 'MINUTES') return false;
+  const nextDebitRaw = sub?.autoPayNextDebitAt || tenant?.autoPayNextDebitAt || null;
+  const nextDebitMs = nextDebitRaw ? new Date(nextDebitRaw).getTime() : 0;
+  const scheduledBase = Math.max(endDate.getTime(), Number.isFinite(nextDebitMs) ? nextDebitMs : 0);
+  return nowMs <= scheduledBase + 24 * 60 * 60 * 1000;
 }
 
 export function getSubscriptionAccessInfo(sub, tenant = null, liveDataLoaded = false) {
@@ -42,7 +48,7 @@ export function getSubscriptionAccessInfo(sub, tenant = null, liveDataLoaded = f
     rawGraceEnd && (configuredGraceDays > 0 || sub.status === 'HALTED' || sub.status === 'GRACE' || sub.accessState === 'GRACE')
       ? new Date(rawGraceEnd)
       : null;
-  const isAutoPayProtected = !isPastEnd && hasAutoPayProtection(sub, tenant);
+  const isAutoPayProtected = hasAutoPayProtection(sub, tenant);
   const apStatus = tenant?.autoPayStatus || sub?.autoPayStatus;
   const isAutoPayPendingRetry = Boolean(
     !isPastEnd &&
@@ -51,6 +57,20 @@ export function getSubscriptionAccessInfo(sub, tenant = null, liveDataLoaded = f
       sub.status !== 'HALTED' &&
       sub.status !== 'EXPIRED'
   );
+
+  if (isAutoPayProtected && sub.status !== 'HALTED') {
+    const daysRemaining = sub.daysRemaining ?? (endDate ? Math.max(0, Math.ceil((endDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))) : null);
+    return {
+      accessState: 'ACTIVE',
+      isExpired: false,
+      isGracePeriod: false,
+      isReadOnly: false,
+      isAutoPayProtected: true,
+      isAutoPayPendingRetry: false,
+      daysRemaining,
+      graceEndDate: null,
+    };
+  }
 
   if (sub.accessState === 'GRACE' || sub.isGracePeriod || sub.status === 'GRACE' || sub.status === 'HALTED') {
     if (graceEndDate && now <= graceEndDate) {

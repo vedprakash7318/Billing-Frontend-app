@@ -88,6 +88,7 @@ export default function AppLayout({
               storedUser.tenant.autoPayStatus =
                 res.data?.data?.autoPay?.status || liveSub.autoPayStatus || (storedUser.tenant.isAutoPayEnabled ? 'ACTIVE' : 'INACTIVE');
               storedUser.tenant.graceEndDate = res.data?.data?.graceEndDate || liveSub.graceEndDate || null;
+              storedUser.tenant.autoPayNextDebitAt = res.data?.data?.autoPay?.nextDebitDate || liveSub.autoPayNextDebitAt || null;
               storedUser.tenant.status = liveSub.status === 'EXPIRED' ? 'EXPIRED' : liveSub.status === 'GRACE' ? 'GRACE' : 'ACTIVE';
               localStorage.setItem('client_admin_user', JSON.stringify(storedUser));
             }

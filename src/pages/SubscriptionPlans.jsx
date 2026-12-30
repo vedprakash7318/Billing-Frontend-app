@@ -312,6 +312,7 @@ export default function SubscriptionPlans() {
           storedUser.tenant.autoPayStatus =
             payload?.autoPay?.status || liveSub.autoPayStatus || (storedUser.tenant.isAutoPayEnabled ? 'ACTIVE' : 'INACTIVE');
           storedUser.tenant.graceEndDate = payload?.graceEndDate || liveSub.graceEndDate || null;
+          storedUser.tenant.autoPayNextDebitAt = payload?.autoPay?.nextDebitDate || liveSub.autoPayNextDebitAt || null;
           storedUser.tenant.status = liveSub.status === 'EXPIRED' ? 'EXPIRED' : liveSub.status === 'GRACE' ? 'GRACE' : 'ACTIVE';
           localStorage.setItem('client_admin_user', JSON.stringify(storedUser));
         }
