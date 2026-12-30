@@ -1869,7 +1869,7 @@ export default function SubscriptionPlans() {
 
                                     {autoPayInfo.isIntroAutoPayPlan && (
                                       <p className="text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 leading-relaxed">
-                                        ✅ <strong>1-Day Intro → 30-Day Monthly AutoPay:</strong> Pehla auto-debit (~25.5 ghante / 1 din baad, NPCI 24h PDN complete hote hi) <strong>₹1</strong> deduct hoga aur aapka <strong>30 Days (Monthly)</strong> plan automatically active ho jayega!
+                                        ✅ <strong>{current?.durationValue || 1}-Day Intro → 30-Day Monthly AutoPay:</strong> Pehla auto-debit (~25 ghante baad schedule, NPCI 24h PDN complete hote hi) <strong>₹{Number(autoPayInfo.targetAmount ?? autoPayInfo.amount ?? 1).toLocaleString('en-IN')}</strong> deduct hoga aur aapka <strong>30 Days (Monthly)</strong> plan automatically active ho jayega!
                                       </p>
                                     )}
 
@@ -2050,7 +2050,9 @@ export default function SubscriptionPlans() {
                                                 <span className="text-[10px] font-bold text-slate-400 uppercase">
                                                   {p.durationType === 'MINUTES'
                                                     ? `${p.durationValue || 1} Min`
-                                                    : p.durationType}
+                                                    : p.durationType === 'DAILY'
+                                                      ? `${p.durationValue || 1} ${Number(p.durationValue || 1) === 1 ? 'Day' : 'Days'}`
+                                                      : p.durationType}
                                                 </span>
                                               </div>
                                             </div>
