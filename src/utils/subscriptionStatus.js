@@ -23,7 +23,7 @@ export function hasAutoPayProtection(sub, tenant = null) {
   const nextDebitRaw = sub?.autoPayNextDebitAt || tenant?.autoPayNextDebitAt || null;
   const nextDebitMs = nextDebitRaw ? new Date(nextDebitRaw).getTime() : 0;
   const scheduledBase = Math.max(endDate.getTime(), Number.isFinite(nextDebitMs) ? nextDebitMs : 0);
-  return nowMs <= scheduledBase + 24 * 60 * 60 * 1000;
+  return nowMs <= scheduledBase + 30 * 60 * 60 * 1000;
 }
 
 export function getSubscriptionAccessInfo(sub, tenant = null, liveDataLoaded = false) {
