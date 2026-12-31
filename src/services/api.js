@@ -135,7 +135,10 @@ function getInvalidationTargets(url) {
   if (url.includes('/admin/employees')) return ['/admin/employees', '/admin/stats'];
   if (url.includes('/admin/bill-settings')) return ['/admin/bill-settings', '/admin/stats', '/admin/payment-modes'];
   if (url.includes('/admin/payment-modes')) return ['/admin/payment-modes', '/admin/bill-settings'];
-  if (url.includes('/admin/subscription')) return ['/admin/subscription', '/admin/stats'];
+  if (url.includes('/admin/subscription')) {
+    try { sessionStorage.removeItem('admin_sub_badge_cache'); } catch {}
+    return ['/admin/subscription', '/admin/stats'];
+  }
   if (url.includes('/admin/tickets')) return ['/admin/tickets'];
   if (url.includes('/auth/profile')) return ['/auth/profile', '/admin/bill-settings', '/admin/stats'];
   return [];
@@ -173,7 +176,7 @@ export function prefetchCommonRoutes(isStaff = false) {
 
 const api = axios.create({
   baseURL: resolvedBaseUrl,
-  timeout: 25000,
+  timeout: 45000,
 });
 
 api.interceptors.request.use((config) => {

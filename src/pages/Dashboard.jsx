@@ -567,7 +567,7 @@ export default function Dashboard() {
         <div className="space-y-3.5 pb-6">
 
         {/* 1. SUBSCRIPTION / AUTOPAY ALERT */}
-        {sub && (sub.autoPayStatus === 'PAYMENT_FAILED' || (!sub?.isAutoPayProtected && !sub?.isAutoPayEnabled && !(currentUser?.tenant?.isAutoPayEnabled && currentUser?.tenant?.autoPayStatus === 'ACTIVE') && (sub.isExpiringSoon || (typeof sub.daysRemaining === 'number' && sub.daysRemaining <= 7) || sub.isGracePeriod || sub.isExpired))) && (
+        {sub && (sub.autoPayStatus === 'PAYMENT_FAILED' || (!sub?.isAutoPayProtected && (sub.isExpiringSoon || (typeof sub.daysRemaining === 'number' && sub.daysRemaining <= 7) || sub.isGracePeriod || sub.isExpired))) && (
           <div className={`${sub.isGracePeriod || sub.daysRemaining <= 1 || sub.autoPayStatus === 'PAYMENT_FAILED' ? 'bg-rose-500/10 border-rose-500/40' : 'bg-amber-500/10 border-amber-500/40'} border rounded-2xl p-3 flex items-center justify-between gap-2.5`}>
             <div className="flex items-center gap-2.5 min-w-0">
               <div className={`w-8 h-8 rounded-xl ${sub.isGracePeriod || sub.daysRemaining <= 1 || sub.autoPayStatus === 'PAYMENT_FAILED' ? 'bg-rose-600' : 'bg-amber-500'} text-white flex items-center justify-center shrink-0`}>

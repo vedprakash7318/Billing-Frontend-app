@@ -89,7 +89,7 @@ export default function AppLayout({
                 res.data?.data?.autoPay?.status || liveSub.autoPayStatus || (storedUser.tenant.isAutoPayEnabled ? 'ACTIVE' : 'INACTIVE');
               storedUser.tenant.graceEndDate = res.data?.data?.graceEndDate || liveSub.graceEndDate || null;
               storedUser.tenant.autoPayNextDebitAt = res.data?.data?.autoPay?.nextDebitDate || liveSub.autoPayNextDebitAt || null;
-              storedUser.tenant.status = liveSub.status === 'EXPIRED' ? 'EXPIRED' : liveSub.status === 'GRACE' ? 'GRACE' : 'ACTIVE';
+              storedUser.tenant.status = liveSub.status === 'EXPIRED' ? 'EXPIRED' : liveSub.status === 'GRACE' ? 'GRACE' : liveSub.status === 'TRIAL' ? 'TRIAL' : 'ACTIVE';
               localStorage.setItem('client_admin_user', JSON.stringify(storedUser));
             }
           } catch {}
@@ -116,9 +116,9 @@ export default function AppLayout({
 
     if (!sub) {
       return {
-        text: 'Active',
-        className: 'bg-emerald-50 text-emerald-700 border-emerald-200/90 hover:bg-emerald-100',
-        dot: 'bg-emerald-500',
+        text: 'Expired',
+        className: 'bg-rose-50 text-rose-700 border-rose-200/90 hover:bg-rose-100',
+        dot: 'bg-rose-500',
       };
     }
 

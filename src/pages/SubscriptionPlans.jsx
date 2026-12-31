@@ -28,7 +28,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import api, { readApiCache, invalidateApiCache } from '../services/api';
-import { confirmDialog, toastSuccess, toastError } from '../utils/alerts';
+import { confirmDialog, toastSuccess, toastError, toastInfo } from '../utils/alerts';
 import { getSubscriptionAccessInfo } from '../utils/subscriptionStatus';
 
 function getISTDateKey(dateInput = new Date()) {
@@ -40,7 +40,7 @@ function getISTDateKey(dateInput = new Date()) {
       day: '2-digit',
     }).format(new Date(dateInput));
   } catch {
-    return new Date(dateInput).toISOString().slice(0, 10);
+    return new Date(new Date(dateInput).getTime() + 19800000).toISOString().slice(0, 10);
   }
 }
 
@@ -86,7 +86,7 @@ function buildFallbackPaymentHistory(payload) {
       pr.type === 'ADMIN_ASSIGNED' ||
       pr.verifiedVia === 'SUPER_ADMIN' ||
       pr.verifiedVia === 'MANUAL' ||
-      /extended with|super admin/i.test(pr.notes || '');
+      (!String(pr.razorpayPaymentId || '').startsWith('pay_') && /extended with|super admin/i.test(pr.notes || ''));
     const resolvedType = isSuperAdminPr ? 'ADMIN_ASSIGNED' : (pr.type || 'PLAN_PURCHASE');
     const canConsumeSub =
       pr.status === 'SUCCESS' && (resolvedType === 'PLAN_PURCHASE' || resolvedType === 'AUTOPAY_RENEWAL' || resolvedType === 'ADMIN_ASSIGNED');
@@ -142,7 +142,7 @@ function buildFallbackPaymentHistory(payload) {
       paymentRecordId: null,
       source: 'SUBSCRIPTION',
       type: resolvedSubType,
-      status: 'SUCCESS',
+      status: h.paymentStatus === 'PENDING' ? 'PENDING' : 'SUCCESS',
       cycleStatus: h.status || 'ACTIVE',
       title: h.planName || 'Subscription Plan',
       cycleLabel: '',
@@ -217,6 +217,8 @@ function buildAutoPayState(payload) {
     targetPlanName: ap.targetPlanName || null,
     targetAmount: ap.targetAmount ?? null,
     targetCycle: ap.targetCycle || null,
+    isIntroAutoPayPlan: Boolean(ap.isIntroAutoPayPlan),
+    razorpayStatus: ap.razorpayStatus || '',
     nextDebitDate: ap.nextDebitDate || null,
   };
 }
@@ -272,6 +274,7 @@ export default function SubscriptionPlans() {
   const [historyFromDate, setHistoryFromDate] = useState('');
   const [historyToDate, setHistoryToDate] = useState('');
   const lastCheckoutFailureRef = useRef(null);
+  const activeHandlerRef = useRef(false);
 
   const showStatusAlert = (type, text) => {
     setStatusAlert({ type, text });
@@ -279,16 +282,26 @@ export default function SubscriptionPlans() {
   };
 
   const pollCheckPending = async (params, attempts = 3) => {
+    let lastError = null;
     for (let i = 0; i < attempts; i++) {
       try {
         const res = await api.post('/admin/subscription/check-pending', params, { timeout: 45000 });
         if (res.data?.status === 'SUCCESS' || res.data?.status === 'FAILED' || res.data?.status === 'CANCELLED') {
           return res.data;
         }
-      } catch {}
+        lastError = null;
+      } catch (err) {
+        lastError = err;
+      }
       if (i < attempts - 1) {
         await new Promise((r) => setTimeout(r, 2000));
       }
+    }
+    if (lastError) {
+      return {
+        status: 'ERROR',
+        message: lastError.response?.data?.error || lastError.message || 'Unable to reach server for payment verification.',
+      };
     }
     return { status: 'PENDING' };
   };
@@ -313,7 +326,7 @@ export default function SubscriptionPlans() {
             payload?.autoPay?.status || liveSub.autoPayStatus || (storedUser.tenant.isAutoPayEnabled ? 'ACTIVE' : 'INACTIVE');
           storedUser.tenant.graceEndDate = payload?.graceEndDate || liveSub.graceEndDate || null;
           storedUser.tenant.autoPayNextDebitAt = payload?.autoPay?.nextDebitDate || liveSub.autoPayNextDebitAt || null;
-          storedUser.tenant.status = liveSub.status === 'EXPIRED' ? 'EXPIRED' : liveSub.status === 'GRACE' ? 'GRACE' : 'ACTIVE';
+          storedUser.tenant.status = liveSub.status === 'EXPIRED' ? 'EXPIRED' : liveSub.status === 'GRACE' ? 'GRACE' : liveSub.status === 'TRIAL' ? 'TRIAL' : 'ACTIVE';
           localStorage.setItem('client_admin_user', JSON.stringify(storedUser));
         }
       }
@@ -347,6 +360,7 @@ export default function SubscriptionPlans() {
 
   // Real UPI AutoPay Setup via Google Pay / PhonePe / Paytm Mandate (Paid Plan Only)
   const handleSetupAutoPay = async () => {
+    if (togglingAutoPay || activatingId || rechargingId) return;
     if (!autoPayInfo.canSetup) {
       const reason =
         autoPayInfo.eligibilityReason ||
@@ -366,6 +380,7 @@ export default function SubscriptionPlans() {
     setTogglingAutoPay(true);
     setStatusAlert(null);
     lastCheckoutFailureRef.current = null;
+    activeHandlerRef.current = false;
     try {
       const orderRes = await api.post('/admin/subscription/setup-autopay-order');
       if (!orderRes.data?.success) {
@@ -411,12 +426,10 @@ export default function SubscriptionPlans() {
         },
         modal: {
           ondismiss: async () => {
-            if (handlerInvoked) return;
+            if (activeHandlerRef.current || handlerInvoked) return;
+            await new Promise((r) => setTimeout(r, 2200));
+            if (activeHandlerRef.current || handlerInvoked) return;
             const lastFail = lastCheckoutFailureRef.current;
-            if (!lastFail) {
-              await new Promise((r) => setTimeout(r, 1200));
-              if (handlerInvoked) return;
-            }
             try {
               setVerifyingMessage('Checking Razorpay status...');
               const checkRes = await api.post(
@@ -430,6 +443,7 @@ export default function SubscriptionPlans() {
                 },
                 { timeout: 45000 }
               );
+              if (activeHandlerRef.current || handlerInvoked) return;
               if (checkRes.data?.status === 'SUCCESS') {
                 const okMsg = checkRes.data.message || 'UPI AutoPay mandate authorized successfully!';
                 toastSuccess(okMsg);
@@ -443,20 +457,23 @@ export default function SubscriptionPlans() {
                 showStatusAlert('error', errMsg);
               }
             } catch {
-              if (lastFail?.message) {
+              if (!activeHandlerRef.current && !handlerInvoked && lastFail?.message) {
                 toastError(lastFail.message);
                 showStatusAlert('error', lastFail.message);
               }
             } finally {
-              lastCheckoutFailureRef.current = null;
-              setVerifyingMessage('');
-              setTogglingAutoPay(false);
-              fetchSubscription();
+              if (!activeHandlerRef.current && !handlerInvoked) {
+                lastCheckoutFailureRef.current = null;
+                setVerifyingMessage('');
+                setTogglingAutoPay(false);
+                fetchSubscription();
+              }
             }
           },
         },
         handler: async (response) => {
           handlerInvoked = true;
+          activeHandlerRef.current = true;
           lastCheckoutFailureRef.current = null;
           setVerifyingMessage('Payment received! Verifying UPI AutoPay mandate...');
           try {
@@ -516,30 +533,27 @@ export default function SubscriptionPlans() {
               throw new Error(verifyRes.data?.error || 'Mandate verification failed');
             }
           } catch (verifyErr) {
-            try {
-              const recovery = await api.post(
-                '/admin/subscription/check-pending',
-                {
-                  orderId: response.razorpay_order_id || orderId || '',
-                  subscriptionId: response.razorpay_subscription_id || subscriptionId || '',
-                  paymentId: response.razorpay_payment_id || '',
-                },
-                { timeout: 45000 }
-              );
-              if (recovery.data?.status === 'SUCCESS') {
-                const okMsg = recovery.data.message || 'UPI AutoPay mandate authorized successfully!';
-                toastSuccess(okMsg);
-                showStatusAlert('success', okMsg);
-                await fetchSubscription();
-                return;
-              }
-              if (recovery.data?.status === 'PENDING') {
-                showStatusAlert('pending', recovery.data.message || 'UPI AutoPay confirmation pending.');
-                await fetchSubscription();
-                return;
-              }
-            } catch {}
-            const msg = verifyErr.response?.data?.error || verifyErr.message || 'Failed to verify UPI AutoPay mandate';
+            const recovery = await pollCheckPending(
+              {
+                orderId: response.razorpay_order_id || orderId || '',
+                subscriptionId: response.razorpay_subscription_id || subscriptionId || '',
+                paymentId: response.razorpay_payment_id || '',
+              },
+              3
+            );
+            if (recovery.status === 'SUCCESS') {
+              const okMsg = recovery.message || 'UPI AutoPay mandate authorized successfully!';
+              toastSuccess(okMsg);
+              showStatusAlert('success', okMsg);
+              await fetchSubscription();
+              return;
+            }
+            if (recovery.status === 'PENDING') {
+              showStatusAlert('pending', recovery.message || 'UPI AutoPay confirmation pending.');
+              await fetchSubscription();
+              return;
+            }
+            const msg = verifyErr.response?.data?.error || recovery.message || verifyErr.message || 'Failed to verify UPI AutoPay mandate';
             toastError(msg);
             showStatusAlert('error', msg);
             await fetchSubscription();
@@ -593,7 +607,7 @@ export default function SubscriptionPlans() {
         const okMsg = err.response.data.error || 'AutoPay retry succeeded and subscription is active!';
         toastSuccess(okMsg);
         showStatusAlert('success', okMsg);
-        fetchSubscription();
+        await fetchSubscription();
         setVerifyingMessage('');
         setTogglingAutoPay(false);
         return;
@@ -635,7 +649,7 @@ export default function SubscriptionPlans() {
           razorpaySubscriptionId: null,
           failureReason: 'Cancelled by store merchant',
         }));
-        fetchSubscription();
+        await fetchSubscription();
       }
     } catch (err) {
       const msg = err.response?.data?.error || 'Failed to cancel AutoPay mandate';
@@ -650,7 +664,29 @@ export default function SubscriptionPlans() {
     fetchSubscription();
   }, []);
 
+  // Reconcile automatically when merchant returns to app/tab from PhonePe/GPay/UPI browser window
+  useEffect(() => {
+    const onReturnFocus = () => {
+      const hasPending = (data?.paymentHistory || []).some((p) => p.status === 'PENDING');
+      if (hasPending && !activeHandlerRef.current && !togglingAutoPay && !activatingId && !rechargingId) {
+        fetchSubscription();
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') onReturnFocus();
+    };
+    window.addEventListener('focus', onReturnFocus);
+    window.addEventListener('pageshow', onReturnFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', onReturnFocus);
+      window.removeEventListener('pageshow', onReturnFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [data, togglingAutoPay, activatingId, rechargingId]);
+
   const handleActivatePlan = async (plan) => {
+    if (togglingAutoPay || activatingId || rechargingId) return;
     const isFree = plan.price === 0 || plan.planType === 'FREE_TRIAL' || plan.planType === 'FREE';
 
     // 1. FREE PLAN / FREE TRIAL ACTIVATION
@@ -690,6 +726,7 @@ export default function SubscriptionPlans() {
     setActivatingId(plan.id || plan._id);
     setStatusAlert(null);
     lastCheckoutFailureRef.current = null;
+    activeHandlerRef.current = false;
     try {
       // Step A: Create Razorpay Order on server
       const orderRes = await api.post('/admin/subscription/create-order', {
@@ -733,12 +770,10 @@ export default function SubscriptionPlans() {
         },
         modal: {
           ondismiss: async () => {
-            if (handlerInvoked) return;
+            if (activeHandlerRef.current || handlerInvoked) return;
+            await new Promise((r) => setTimeout(r, 2200));
+            if (activeHandlerRef.current || handlerInvoked) return;
             const lastFail = lastCheckoutFailureRef.current;
-            if (!lastFail) {
-              await new Promise((r) => setTimeout(r, 1200));
-              if (handlerInvoked) return;
-            }
             try {
               setVerifyingMessage('Checking Razorpay payment status...');
               const checkRes = await api.post(
@@ -751,6 +786,7 @@ export default function SubscriptionPlans() {
                 },
                 { timeout: 45000 }
               );
+              if (activeHandlerRef.current || handlerInvoked) return;
               if (checkRes.data?.status === 'SUCCESS') {
                 const okMsg = checkRes.data.message || 'Payment confirmed! Plan activated.';
                 toastSuccess(okMsg);
@@ -763,20 +799,23 @@ export default function SubscriptionPlans() {
                 showStatusAlert('error', errMsg);
               }
             } catch {
-              if (lastFail?.message) {
+              if (!activeHandlerRef.current && !handlerInvoked && lastFail?.message) {
                 toastError(lastFail.message);
                 showStatusAlert('error', lastFail.message);
               }
             } finally {
-              lastCheckoutFailureRef.current = null;
-              setVerifyingMessage('');
-              setActivatingId(null);
-              fetchSubscription();
+              if (!activeHandlerRef.current && !handlerInvoked) {
+                lastCheckoutFailureRef.current = null;
+                setVerifyingMessage('');
+                setActivatingId(null);
+                fetchSubscription();
+              }
             }
           },
         },
         handler: async (response) => {
           handlerInvoked = true;
+          activeHandlerRef.current = true;
           lastCheckoutFailureRef.current = null;
           setVerifyingMessage('Payment received! Confirming and activating your plan...');
           // Step C: Verify Razorpay Signature on backend and activate plan
@@ -826,29 +865,26 @@ export default function SubscriptionPlans() {
               throw new Error(verifyRes.data?.error || 'Payment signature verification failed.');
             }
           } catch (verifyErr) {
-            try {
-              const recovery = await api.post(
-                '/admin/subscription/check-pending',
-                {
-                  orderId: response.razorpay_order_id || orderId,
-                  paymentId: response.razorpay_payment_id || '',
-                },
-                { timeout: 45000 }
-              );
-              if (recovery.data?.status === 'SUCCESS') {
-                const okMsg = recovery.data.message || 'Payment verified! Plan successfully activated.';
-                toastSuccess(okMsg);
-                showStatusAlert('success', okMsg);
-                await fetchSubscription();
-                return;
-              }
-              if (recovery.data?.status === 'PENDING') {
-                showStatusAlert('pending', recovery.data.message || 'Payment confirmation pending from bank.');
-                await fetchSubscription();
-                return;
-              }
-            } catch {}
-            const msg = verifyErr.response?.data?.error || verifyErr.message || 'Failed to verify payment with server';
+            const recovery = await pollCheckPending(
+              {
+                orderId: response.razorpay_order_id || orderId,
+                paymentId: response.razorpay_payment_id || '',
+              },
+              3
+            );
+            if (recovery.status === 'SUCCESS') {
+              const okMsg = recovery.message || 'Payment verified! Plan successfully activated.';
+              toastSuccess(okMsg);
+              showStatusAlert('success', okMsg);
+              await fetchSubscription();
+              return;
+            }
+            if (recovery.status === 'PENDING') {
+              showStatusAlert('pending', recovery.message || 'Payment confirmation pending from bank.');
+              await fetchSubscription();
+              return;
+            }
+            const msg = verifyErr.response?.data?.error || recovery.message || verifyErr.message || 'Failed to verify payment with server';
             toastError(msg);
             showStatusAlert('error', msg);
             await fetchSubscription();
@@ -899,9 +935,11 @@ export default function SubscriptionPlans() {
 
   // 3. RECHARGE BOOSTER PACK VIA RAZORPAY
   const handleRechargePack = async (pack) => {
+    if (togglingAutoPay || activatingId || rechargingId) return;
     setRechargingId(pack.id || pack._id);
     setStatusAlert(null);
     lastCheckoutFailureRef.current = null;
+    activeHandlerRef.current = false;
     try {
       const orderRes = await api.post('/admin/subscription/recharge/create-order', {
         packId: pack.id || pack._id,
@@ -937,12 +975,10 @@ export default function SubscriptionPlans() {
         },
         modal: {
           ondismiss: async () => {
-            if (handlerInvoked) return;
+            if (activeHandlerRef.current || handlerInvoked) return;
+            await new Promise((r) => setTimeout(r, 2200));
+            if (activeHandlerRef.current || handlerInvoked) return;
             const lastFail = lastCheckoutFailureRef.current;
-            if (!lastFail) {
-              await new Promise((r) => setTimeout(r, 1200));
-              if (handlerInvoked) return;
-            }
             try {
               setVerifyingMessage('Checking Razorpay recharge status...');
               const checkRes = await api.post(
@@ -955,6 +991,7 @@ export default function SubscriptionPlans() {
                 },
                 { timeout: 45000 }
               );
+              if (activeHandlerRef.current || handlerInvoked) return;
               if (checkRes.data?.status === 'SUCCESS') {
                 const okMsg = checkRes.data.message || `${pack.credits} ${pack.type} credits added!`;
                 toastSuccess(okMsg);
@@ -967,20 +1004,23 @@ export default function SubscriptionPlans() {
                 showStatusAlert('error', errMsg);
               }
             } catch {
-              if (lastFail?.message) {
+              if (!activeHandlerRef.current && !handlerInvoked && lastFail?.message) {
                 toastError(lastFail.message);
                 showStatusAlert('error', lastFail.message);
               }
             } finally {
-              lastCheckoutFailureRef.current = null;
-              setVerifyingMessage('');
-              setRechargingId(null);
-              fetchSubscription();
+              if (!activeHandlerRef.current && !handlerInvoked) {
+                lastCheckoutFailureRef.current = null;
+                setVerifyingMessage('');
+                setRechargingId(null);
+                fetchSubscription();
+              }
             }
           },
         },
         handler: async (response) => {
           handlerInvoked = true;
+          activeHandlerRef.current = true;
           lastCheckoutFailureRef.current = null;
           setVerifyingMessage('Payment received! Adding booster credits...');
           try {
@@ -1028,29 +1068,26 @@ export default function SubscriptionPlans() {
               throw new Error(verifyRes.data?.error || 'Recharge verification failed');
             }
           } catch (verifyErr) {
-            try {
-              const recovery = await api.post(
-                '/admin/subscription/check-pending',
-                {
-                  orderId: response.razorpay_order_id || orderId,
-                  paymentId: response.razorpay_payment_id || '',
-                },
-                { timeout: 45000 }
-              );
-              if (recovery.data?.status === 'SUCCESS') {
-                const okMsg = recovery.data.message || `${pack.credits} ${pack.type} credits added!`;
-                toastSuccess(okMsg);
-                showStatusAlert('success', okMsg);
-                await fetchSubscription();
-                return;
-              }
-              if (recovery.data?.status === 'PENDING') {
-                showStatusAlert('pending', recovery.data.message || 'Recharge confirmation pending from bank.');
-                await fetchSubscription();
-                return;
-              }
-            } catch {}
-            const msg = verifyErr.response?.data?.error || verifyErr.message || 'Failed to verify recharge payment';
+            const recovery = await pollCheckPending(
+              {
+                orderId: response.razorpay_order_id || orderId,
+                paymentId: response.razorpay_payment_id || '',
+              },
+              3
+            );
+            if (recovery.status === 'SUCCESS') {
+              const okMsg = recovery.message || `${pack.credits} ${pack.type} credits added!`;
+              toastSuccess(okMsg);
+              showStatusAlert('success', okMsg);
+              await fetchSubscription();
+              return;
+            }
+            if (recovery.status === 'PENDING') {
+              showStatusAlert('pending', recovery.message || 'Recharge confirmation pending from bank.');
+              await fetchSubscription();
+              return;
+            }
+            const msg = verifyErr.response?.data?.error || recovery.message || verifyErr.message || 'Failed to verify recharge payment';
             toastError(msg);
             showStatusAlert('error', msg);
             await fetchSubscription();
@@ -1143,11 +1180,16 @@ export default function SubscriptionPlans() {
   });
 
   const handleCompleteFailedPayment = () => {
+    if (autoPayInfo?.paymentUrl) {
+      window.open(autoPayInfo.paymentUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
     const targetPlanId = current?.planId || autoPayInfo?.planId;
     const matchedPlan = plans.find((p) => String(p.id || p._id) === String(targetPlanId));
     if (matchedPlan && Number(matchedPlan.price) > 0) {
       handleActivatePlan(matchedPlan);
     } else {
+      toastInfo('Please choose a plan below to renew your subscription.');
       const el = document.getElementById('available-plans');
       if (el) el.scrollIntoView({ behavior: 'smooth' });
     }
@@ -1237,8 +1279,10 @@ export default function SubscriptionPlans() {
       } else if (res.data?.status === 'FAILED') {
         toastError(res.data.message || 'Payment failed');
         showStatusAlert('error', res.data.message || 'Payment failed');
+      } else if (res.data?.status === 'CANCELLED') {
+        toastInfo(res.data.message || 'Incomplete checkout draft cleared.');
       } else {
-        toastSuccess(res.data?.message || 'Still awaiting confirmation from bank.');
+        toastInfo(res.data?.message || 'Still awaiting confirmation from bank.');
       }
       await fetchSubscription();
     } catch (err) {
@@ -1270,9 +1314,7 @@ export default function SubscriptionPlans() {
   // Stacked days display e.g. "3+30 day left"
   const stackedDisplay = current?.stackedDisplay || (
     typeof daysRemaining === 'number'
-      ? (daysRemaining > 30
-        ? `${daysRemaining - 30}+30 day left`
-        : `${daysRemaining} day left`)
+      ? `${Math.max(0, daysRemaining)} day left`
       : 'Active'
   );
 
@@ -1373,8 +1415,8 @@ export default function SubscriptionPlans() {
                   <span className="font-bold text-slate-200">
                     {current?.startDate
                       ? current?.durationType === 'MINUTES'
-                        ? new Date(current.startDate).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
-                        : new Date(current.startDate).toLocaleDateString('en-IN')
+                        ? new Date(current.startDate).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })
+                        : new Date(current.startDate).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })
                       : 'N/A'}
                   </span>
                 </div>
@@ -1384,8 +1426,8 @@ export default function SubscriptionPlans() {
                   <span className="font-bold text-slate-200">
                     {current?.endDate
                       ? current?.durationType === 'MINUTES'
-                        ? new Date(current.endDate).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
-                        : new Date(current.endDate).toLocaleDateString('en-IN')
+                        ? new Date(current.endDate).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })
+                        : new Date(current.endDate).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })
                       : 'N/A'}
                   </span>
                 </div>
@@ -1558,7 +1600,7 @@ export default function SubscriptionPlans() {
                               </div>
 
                               {/* Renewal / Expiry Status Banners */}
-                              {isTrial && (
+                              {isTrial && !isExpired && !isGracePeriod && daysRemaining > 0 && (
                                 <div className="p-4 bg-gradient-to-r from-emerald-500/15 to-teal-500/15 border border-emerald-500/30 text-emerald-950 rounded-3xl flex items-start gap-3 shadow-xs">
                                   <div className="w-9 h-9 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
                                     <Sparkles className="w-4 h-4" />
@@ -1746,7 +1788,7 @@ export default function SubscriptionPlans() {
                                           )}
                                           {autoPayInfo.authorizedAt && autoPayInfo.status === 'ACTIVE' && (
                                             <span className="text-slate-500">
-                                              Authorized: {new Date(autoPayInfo.authorizedAt).toLocaleDateString('en-IN')}
+                                              Authorized: {new Date(autoPayInfo.authorizedAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}
                                             </span>
                                           )}
                                         </div>
@@ -1767,7 +1809,9 @@ export default function SubscriptionPlans() {
                                         <span>
                                           {activatingId
                                             ? 'Opening Razorpay...'
-                                            : `Complete Payment ₹${Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')}`}
+                                            : autoPayInfo.paymentUrl
+                                              ? `Retry AutoPay ₹${Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')} ↗`
+                                              : `Complete Payment ₹${Number(autoPayInfo.amount ?? autoPayInfo.targetAmount ?? 0).toLocaleString('en-IN')}`}
                                         </span>
                                       </button>
                                     )}
@@ -1855,11 +1899,13 @@ export default function SubscriptionPlans() {
                                           <span>
                                             {autoPayInfo.nextDebitDate
                                               ? new Date(autoPayInfo.nextDebitDate).toLocaleString('en-IN', {
+                                                  timeZone: 'Asia/Kolkata',
                                                   day: '2-digit',
                                                   month: 'short',
                                                   year: 'numeric',
                                                   hour: '2-digit',
                                                   minute: '2-digit',
+                                                  hour12: true,
                                                 })
                                               : 'On Plan Expiry'}
                                           </span>
@@ -2012,7 +2058,8 @@ export default function SubscriptionPlans() {
                                     {plans.map((p) => {
                                       const isCurrent = current?.planId === (p.id || p._id);
                                       const isActivating = activatingId === (p.id || p._id);
-                                      const isFree = p.price === 0 || p.planType === 'FREE_TRIAL';
+                                      const isFree = p.price === 0 || p.planType === 'FREE_TRIAL' || p.planType === 'FREE';
+                                      const isTrialType = p.planType === 'FREE_TRIAL';
 
                                       return (
                                         <div
@@ -2052,7 +2099,9 @@ export default function SubscriptionPlans() {
                                                     ? `${p.durationValue || 1} Min`
                                                     : p.durationType === 'DAILY'
                                                       ? `${p.durationValue || 1} ${Number(p.durationValue || 1) === 1 ? 'Day' : 'Days'}`
-                                                      : p.durationType}
+                                                      : Number(p.durationValue || 1) > 1 && ['WEEKLY', 'MONTHLY', 'YEARLY', 'CUSTOM_DAYS'].includes(p.durationType)
+                                                        ? `${p.durationValue} ${p.durationType}`
+                                                        : p.durationType}
                                                 </span>
                                               </div>
                                             </div>
@@ -2088,7 +2137,7 @@ export default function SubscriptionPlans() {
                                               hasEverHadPlan ? (
                                                 <div className="w-full py-3 bg-slate-100 text-slate-400 text-xs font-bold rounded-2xl flex items-center justify-center gap-1.5 border border-slate-200/80">
                                                   <Lock className="w-3.5 h-3.5" />
-                                                  <span>Trial Already Used</span>
+                                                  <span>{isTrialType ? 'Trial Already Used' : 'Free Plan Already Claimed'}</span>
                                                 </div>
                                               ) : (
                                                 <button
@@ -2098,7 +2147,7 @@ export default function SubscriptionPlans() {
                                                   className="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-95 text-white text-xs font-black rounded-2xl shadow-md shadow-emerald-600/20 flex items-center justify-center gap-1.5 transition-all disabled:opacity-50 cursor-pointer"
                                                 >
                                                   <Zap className="w-4 h-4 fill-white" />
-                                                  <span>Activate Free Trial</span>
+                                                  <span>{isTrialType ? 'Activate Free Trial' : 'Activate Free Plan'}</span>
                                                 </button>
                                               )
                                             ) : (
@@ -2277,8 +2326,7 @@ export default function SubscriptionPlans() {
                               </div>
 
                               {/* 3. DATE-WISE PAYMENT & SUBSCRIPTION HISTORY WITH STATUS & DATE FILTERS */}
-                              {allPaymentHistory.length > 0 && (
-                                <div id="payment-history" className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-4">
+                              <div id="payment-history" className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-4">
                                   {/* Header + Sync Status */}
                                   <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
                                     <div>
@@ -2497,8 +2545,8 @@ export default function SubscriptionPlans() {
                                                     <div className="flex flex-wrap items-center gap-1.5">
                                                       {item.startDate && item.endDate && (
                                                         <span className="text-[10px] text-slate-500">
-                                                          Validity: {new Date(item.startDate).toLocaleDateString('en-IN')} -{' '}
-                                                          {new Date(item.endDate).toLocaleDateString('en-IN')}
+                                                          Validity: {new Date(item.startDate).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })} -{' '}
+                                                          {new Date(item.endDate).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}
                                                         </span>
                                                       )}
                                                       {item.razorpayPaymentId && (
@@ -2578,7 +2626,6 @@ export default function SubscriptionPlans() {
                                     </div>
                                   )}
                                 </div>
-                              )}
                             </>
         )}
                           </div>
