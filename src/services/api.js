@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-export const HOSTED_BACKEND_URL = 'https://billing-backend-xhih.onrender.com/api';
+export const HOSTED_BACKEND_URL = 'https://billapi.digicoders.in/api';
 
 const envApiUrl = import.meta.env.VITE_API_URL;
 const resolvedBaseUrl =

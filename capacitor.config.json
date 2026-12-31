@@ -5,7 +5,7 @@
   "server": {
     "androidScheme": "https",
     "allowNavigation": [
-      "billing-backend-xhih.onrender.com",
+      "billapi.digicoders.in",
       "*.razorpay.com"
     ]
   },

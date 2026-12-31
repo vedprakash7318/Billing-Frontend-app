@@ -7,8 +7,8 @@ workflows:
       node: 20
       java: 17
       vars:
-        VITE_API_URL: "https://billing-backend-xhih.onrender.com/api"
-        VITE_RAZORPAY_KEY_ID: "rzp_live_HGCsLV5PjSYo8F"
+        VITE_API_URL: "https://billapi.digicoders.in/api"
+        VITE_RAZORPAY_KEY_ID: "rzp_live_1bGogPvHaanZYl"
     scripts:
       - name: Install Node dependencies
         script: |
