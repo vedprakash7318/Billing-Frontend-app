@@ -63,7 +63,7 @@ function formatDateGroupLabel(dateKey) {
 const HISTORY_TYPE_META = {
   PLAN_PURCHASE: { label: 'Plan Purchase', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   ADMIN_ASSIGNED: { label: 'Super Admin', cls: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
-  AUTOPAY_VERIFICATION: { label: 'AutoPay ₹1 Verify', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  AUTOPAY_VERIFICATION: { label: 'AutoPay Verify', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   AUTOPAY_RENEWAL: { label: 'AutoPay Renewal', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
   BOOSTER_RECHARGE: { label: 'Booster Pack', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
   FREE_TRIAL: { label: 'Free / Trial', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
@@ -216,6 +216,7 @@ function buildAutoPayState(payload) {
     eligibilityReason: ap.eligibilityReason || 'AutoPay set karne ke liye pehle koi active paid subscription plan purchase karna zaroori hai.',
     targetPlanName: ap.targetPlanName || null,
     targetAmount: ap.targetAmount ?? null,
+    authAmount: ap.authAmount ?? (Number(ap.targetAmount ?? ap.amount ?? 0) >= 5 ? 5 : 1),
     targetCycle: ap.targetCycle || null,
     isIntroAutoPayPlan: Boolean(ap.isIntroAutoPayPlan),
     razorpayStatus: ap.razorpayStatus || '',
@@ -392,6 +393,7 @@ export default function SubscriptionPlans() {
         subscriptionId,
         orderId,
         amount,
+        authAmount,
         displayAmount,
         cycleLabel,
         currency,
@@ -405,6 +407,8 @@ export default function SubscriptionPlans() {
       }
 
       const confirmedAmount = displayAmount ?? plan?.price ?? autoPayInfo.targetAmount;
+      const effectiveAuthRupees =
+        authAmount ?? (amount ? Math.max(1, Math.round(Number(amount) / 100)) : Number(confirmedAmount) >= 5 ? 5 : 1);
       const confirmedCycle = cycleLabel || autoPayInfo.targetCycle || '';
       let handlerInvoked = false;
 
@@ -413,8 +417,8 @@ export default function SubscriptionPlans() {
         name: store?.name || 'BillFlow Store',
         description:
           mode === 'SUBSCRIPTION'
-            ? `UPI AutoPay ₹1 Verification (${plan?.name || autoPayInfo.targetPlanName || 'Subscription'} • Next: ₹${confirmedAmount}${confirmedCycle ? ` • ${confirmedCycle}` : ''})`
-            : `UPI AutoPay ₹1 Verification (${plan?.name || autoPayInfo.targetPlanName || 'Subscription'} • Next: ₹${confirmedAmount})`,
+            ? `UPI AutoPay ₹${effectiveAuthRupees} Verification (${plan?.name || autoPayInfo.targetPlanName || 'Subscription'} • Next: ₹${confirmedAmount}${confirmedCycle ? ` • ${confirmedCycle}` : ''})`
+            : `UPI AutoPay ₹${effectiveAuthRupees} Verification (${plan?.name || autoPayInfo.targetPlanName || 'Subscription'} • Next: ₹${confirmedAmount})`,
         image: 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png',
         prefill: {
           name: store?.name || 'Store Merchant',
@@ -591,7 +595,7 @@ export default function SubscriptionPlans() {
               type: 'AUTOPAY_VERIFICATION',
               planId: plan?.id || autoPayInfo.planId || null,
               planName: plan?.name || autoPayInfo.targetPlanName || '',
-              amount: 1,
+              amount: effectiveAuthRupees,
               razorpay_payment_id: failPayId,
               razorpay_order_id: resp.error?.metadata?.order_id || orderId || '',
               razorpay_subscription_id: subscriptionId || '',
@@ -1932,7 +1936,7 @@ export default function SubscriptionPlans() {
 
                                     {current?.durationType === 'MINUTES' && (autoPayInfo.status === 'ACTIVE' || autoPayInfo.canSetup) && (
                                       <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 leading-relaxed">
-                                        ⚠️ <strong>Razorpay / NPCI UPI AutoPay Rule:</strong> Live UPI AutoPay minimum cycle <strong>7 Days (Weekly)</strong> hota hai aur har debit se 24 ghante pehle Pre-Debit Notification (PDN) jaata hai. 5-min test plan par sirf ₹1 mandate verify hota hai — 5 min me auto-debit nahi hota; plan 5 min baad expire hone par Renew Now karein.
+                                        ⚠️ <strong>Razorpay / NPCI UPI AutoPay Rule:</strong> Mandate verification me <strong>₹{Number(autoPayInfo.authAmount ?? (Number(autoPayInfo.targetAmount ?? 0) >= 5 ? 5 : 1))}</strong> verify hoga, aur Live UPI AutoPay ka minimum recurring cycle Razorpay par <strong>Weekly (7 Days)</strong> hota hai (first debit Razorpay schedule ke hisaab se chalega).
                                       </p>
                                     )}
 
